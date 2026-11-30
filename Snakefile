@@ -642,7 +642,6 @@ rule validate_co2_comparison:
         f"{results_dir}/figures/co2_emissions_comparison.png",
 
 
-
 rule build_network_heat_statistics:
     input:
         network=network_path,
@@ -671,6 +670,7 @@ rule validate_heat:
     input:
         f"{results_dir}/tables/heat_statistics_by_carrier.csv",
         f"{results_dir}/figures/heat_statistics_by_carrier.png",
+
 
 rule build_network_fuel_statistics:
     input:
