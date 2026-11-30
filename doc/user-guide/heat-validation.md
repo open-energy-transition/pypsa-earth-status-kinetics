@@ -49,3 +49,25 @@ Files are written under `results/<validation_name>/`.
 - `efficiency` is the annual average `heat_output_mwh / input_mwh`; for heat pumps it is the annual average COP.
 - `storage_net_mwh` is the heat returned by thermal storage minus the heat sent to it. It is slightly negative because of storage losses.
 - The heat demand is the useful heat demand of the model. Heat production is the heat delivered by the heating technologies to the heat buses.
+
+## Japan Energy Database (JED)
+
+The Japan Energy Database is available as an external reference dataset for
+Japanese heating sector validation.
+
+- Source: https://doi.org/10.5281/zenodo.17746690
+- Licence: [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)
+- Dataset version: pinned to Zenodo record 17746690.
+
+The dataset is downloaded at runtime and is not distributed with this
+repository. Its integrity is verified against the published MD5 checksum.
+The downloaded archive is stored in the Git-ignored `resources/jed/` directory.
+
+Users must comply with the dataset licence, including attribution and
+non-commercial use restrictions.
+
+To retrieve the dataset:
+
+```bash
+snakemake -j 1 retrieve_jed
+```

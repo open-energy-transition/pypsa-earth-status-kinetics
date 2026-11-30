@@ -928,3 +928,17 @@ if PREFECTURE_GENERATION_ENABLED:
     rule validate_prefecture_generation:
         input:
             PREFECTURE_GENERATION_OUTPUTS,
+
+
+rule retrieve_jed:
+    output:
+        "resources/jed/JapanEnergyDatabase.zip",
+    params:
+        url="https://zenodo.org/api/records/17746690/files/JapanEnergyDatabase.zip/content",
+        checksum="ffdc33ee69d6c37cf72870289f882762",
+    shell:
+        """
+        mkdir -p resources/jed
+        curl --fail --location --retry 3 --output {output:q} {params.url:q}
+        echo "{params.checksum}  {output}" | md5sum --check
+        """
