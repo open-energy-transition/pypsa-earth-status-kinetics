@@ -4,6 +4,7 @@
 
 import os
 import sys
+from pathlib import Path
 
 sys.path.append("./scripts")
 
@@ -11,6 +12,7 @@ from os.path import normpath, exists, isdir
 from shutil import copyfile, move
 
 from helpers import create_country_list
+from download_unsd_sdmx import country_to_unsd_area
 
 # Create a temporary backup of the validation results before Snakemake deletes it
 if exists("results/health_status.csv"):
@@ -33,6 +35,8 @@ years = validation_config["year"]
 validation_name = validation_config["name"]
 
 transmission_validation_config = config.get("transmission_validation", {})
+fuel_validation_config = config.get("fuel_validation", {})
+prefecture_generation_config = config.get("prefecture_generation_validation", {})
 
 transmission_osm_lines = transmission_validation_config.get(
     "osm_lines",
@@ -68,6 +72,45 @@ rule clean:
             shell("snakemake -j 1 visualize_data --delete-all-output")
         except:
             pass
+
+
+FUEL_VALIDATION_OUTPUTS = [
+    f"{results_dir}/tables/fuel_consumption_by_asset.csv",
+    f"{results_dir}/tables/fuel_consumption_by_carrier.csv",
+    f"{results_dir}/tables/fuel_load_shedding.csv",
+    f"{results_dir}/tables/fuel_consumption_reference.csv",
+    f"{results_dir}/tables/fuel_consumption_comparison.csv",
+    f"{results_dir}/tables/fuel_consumption_comparison_by_sector.csv",
+    f"{results_dir}/tables/fuel_consumption_comparison_by_fuel.csv",
+    f"{results_dir}/tables/fuel_consumption_comparison_national.csv",
+    f"{results_dir}/figures/fuel_consumption_by_sector.png",
+    f"{results_dir}/figures/fuel_consumption_comparison.png",
+]
+
+
+# Japan only: the prefecture generation validation is enabled by default and
+# runs automatically when the validated network includes Japan ("JP" in
+# network_validation.countries). It is skipped entirely for other networks.
+PREFECTURE_GENERATION_ENABLED = "JP" in countries and prefecture_generation_config.get(
+    "enable", True
+)
+
+PREFECTURE_GENERATION_OUTPUTS = (
+    [
+        f"{results_dir}/tables/prefecture_generation_reference.csv",
+        f"{results_dir}/tables/prefecture_generation_model.csv",
+        f"{results_dir}/tables/prefecture_generation_bus_map.csv",
+        f"{results_dir}/tables/prefecture_generation_comparison.csv",
+        f"{results_dir}/tables/region_generation_comparison.csv",
+        f"{results_dir}/tables/prefecture_generation_validation_summary.csv",
+        f"{results_dir}/figures/prefecture_generation_national.png",
+        f"{results_dir}/figures/prefecture_generation_by_carrier.png",
+        f"{results_dir}/figures/prefecture_generation_total.png",
+        f"{results_dir}/figures/region_generation_by_carrier.png",
+    ]
+    if PREFECTURE_GENERATION_ENABLED
+    else []
+)
 
 
 rule download_ember_data:
@@ -269,11 +312,51 @@ rule build_transmission_statistics:
         "scripts/build_transmission_statistics.py"
 
 
+def transmission_busmap_inputs(wildcards):
+    """Track existing PyPSA-Earth busmaps as workflow inputs."""
+    import pypsa
+    from transmission_mapping import discover_busmaps
+
+    if not Path(network_path).is_file():
+        return []
+
+    network = pypsa.Network(network_path)
+
+    try:
+        return [
+            str(path)
+            for path in discover_busmaps(
+                network,
+                network_path,
+                transmission_osm_buses,
+                check_mtime=False,
+            )
+        ]
+    except ValueError:
+        return []
+
+
+rule build_osm_bus_mapping:
+    input:
+        network_path=network_path,
+        osm_buses=transmission_osm_buses,
+        bus_regions=rules.build_bus_regions.output.regions,
+        bus_region_map=rules.build_bus_regions.output.mapping,
+        busmaps=transmission_busmap_inputs,
+    output:
+        mapping=f"{network_statistics_dir}/osm_bus_mapping.csv",
+    log:
+        f"{logs_dir}/build_osm_bus_mapping.log",
+    script:
+        "scripts/build_osm_bus_mapping.py"
+
+
 rule build_osm_transmission_statistics:
     input:
         osm_lines=transmission_osm_lines,
         osm_buses=transmission_osm_buses,
         bus_regions=f"{network_statistics_dir}/bus_regions.geojson",
+        osm_mapping=rules.build_osm_bus_mapping.output.mapping,
     output:
         corridors=f"{reference_statistics_dir}/osm_transmission_corridors.csv",
     log:
@@ -301,6 +384,7 @@ rule build_transmission_capacity_comparison:
         osm_lines=transmission_osm_lines,
         osm_buses=transmission_osm_buses,
         bus_regions=rules.build_bus_regions.output.regions,
+        osm_mapping=rules.build_osm_bus_mapping.output.mapping,
         comparison=rules.compare_transmission_topology.output.comparison,
     output:
         capacity_comparison=(
@@ -346,8 +430,24 @@ rule plot_transmission_validation:
         "scripts/plot_transmission_validation.py"
 
 
+rule build_transmission_diagnostics:
+    input:
+        network_path=network_path,
+        corridors=rules.compare_transmission_topology.output.comparison,
+        capacity=rules.build_transmission_capacity_comparison.output.capacity_comparison,
+        osm_mapping=rules.build_osm_bus_mapping.output.mapping,
+        bus_region_map=rules.build_bus_regions.output.mapping,
+    output:
+        diagnostics=f"{results_dir}/tables/transmission_diagnostics.csv",
+    log:
+        f"{logs_dir}/build_transmission_diagnostics.log",
+    script:
+        "scripts/build_transmission_diagnostics.py"
+
+
 rule validate_transmission_network:
     input:
+        diagnostics=rules.build_transmission_diagnostics.output.diagnostics,
         comparison=rules.compare_transmission_topology.output.comparison,
         summary=rules.compare_transmission_topology.output.summary,
         voltage_representation=(
@@ -417,6 +517,7 @@ rule visualize_data:
         co2_validation_summary=f"{results_dir}/tables/co2_emissions_validation_summary.csv",
         co2_carrier_plot=f"{results_dir}/figures/co2_emissions_by_carrier.png",
         co2_comparison_plot=f"{results_dir}/figures/co2_emissions_comparison.png",
+        fuel_validation=FUEL_VALIDATION_OUTPUTS,
         transmission_validation=rules.validate_transmission_network.input,
     output:
         plot_demand=f"{results_dir}/figures/demand_comparison.png",
@@ -541,6 +642,7 @@ rule validate_co2_comparison:
         f"{results_dir}/figures/co2_emissions_comparison.png",
 
 
+
 rule build_network_heat_statistics:
     input:
         network=network_path,
@@ -570,6 +672,153 @@ rule validate_heat:
         f"{results_dir}/tables/heat_statistics_by_carrier.csv",
         f"{results_dir}/figures/heat_statistics_by_carrier.png",
 
+rule build_network_fuel_statistics:
+    input:
+        network=network_path,
+        script="scripts/build_network_fuel_statistics.py",
+        mapping="config/fuel_sector_mapping.yaml",
+    output:
+        summary=f"{results_dir}/tables/fuel_consumption_by_carrier.csv",
+        detail=f"{results_dir}/tables/fuel_consumption_by_asset.csv",
+        shedding=f"{results_dir}/tables/fuel_load_shedding.csv",
+    params:
+        year=years[0],
+    shell:
+        """
+        python {input.script:q} --network {input.network:q} --year {params.year} --mapping {input.mapping:q} --output {output.summary:q} --detail-output {output.detail:q} --shedding-output {output.shedding:q}
+        """
+
+
+rule compare_fuel_consumption:
+    input:
+        model=f"{results_dir}/tables/fuel_consumption_by_asset.csv",
+        reference=f"{results_dir}/tables/fuel_consumption_reference.csv",
+        mapping="config/fuel_sector_mapping.yaml",
+        network=network_path,
+        script="scripts/compare_fuel_consumption.py",
+    output:
+        by_sector_fuel=f"{results_dir}/tables/fuel_consumption_comparison.csv",
+        by_sector=f"{results_dir}/tables/fuel_consumption_comparison_by_sector.csv",
+        by_fuel=f"{results_dir}/tables/fuel_consumption_comparison_by_fuel.csv",
+        national=f"{results_dir}/tables/fuel_consumption_comparison_national.csv",
+    shell:
+        """
+        python {input.script:q} --model {input.model:q} --reference {input.reference:q} --mapping {input.mapping:q} --network {input.network:q} --output {output.by_sector_fuel:q} --sector-output {output.by_sector:q} --fuel-output {output.by_fuel:q} --national-output {output.national:q}
+        """
+
+
+rule plot_fuel_consumption_by_sector:
+    input:
+        statistics=f"{results_dir}/tables/fuel_consumption_by_asset.csv",
+        shedding=f"{results_dir}/tables/fuel_load_shedding.csv",
+        script="scripts/plot_fuel_consumption.py",
+    output:
+        figure=f"{results_dir}/figures/fuel_consumption_by_sector.png",
+    shell:
+        """
+        python {input.script:q} --input {input.statistics:q} --shedding {input.shedding:q} --output {output.figure:q}
+        """
+
+
+rule plot_fuel_consumption_comparison:
+    input:
+        comparison=f"{results_dir}/tables/fuel_consumption_comparison.csv",
+        shedding=f"{results_dir}/tables/fuel_load_shedding.csv",
+        script="scripts/plot_fuel_comparison.py",
+    output:
+        figure=f"{results_dir}/figures/fuel_consumption_comparison.png",
+    shell:
+        """
+        python {input.script:q} --input {input.comparison:q} --shedding {input.shedding:q} --output {output.figure:q}
+        """
+
+
+unsd_cache_dir = fuel_validation_config.get("unsd_cache_dir", "data/unsd_sdmx")
+
+unsd_country_files = expand(
+    f"{unsd_cache_dir}/{{code}}.csv",
+    code=[country_to_unsd_area(country) for country in countries],
+)
+
+
+rule download_unsd_structure:
+    input:
+        script="scripts/download_unsd_sdmx.py",
+    output:
+        structure=f"{unsd_cache_dir}/structure.xml",
+    params:
+        cache_dir=unsd_cache_dir,
+        refresh=(
+            "--refresh" if fuel_validation_config.get("refresh_sdmx", False) else ""
+        ),
+    shell:
+        """
+        python {input.script:q} --structure-only --output-dir {params.cache_dir:q} {params.refresh}
+        """
+
+
+rule download_unsd_country:
+    input:
+        script="scripts/download_unsd_sdmx.py",
+    output:
+        country=f"{unsd_cache_dir}/{{code}}.csv",
+    params:
+        cache_dir=unsd_cache_dir,
+        refresh=(
+            "--refresh" if fuel_validation_config.get("refresh_sdmx", False) else ""
+        ),
+    shell:
+        """
+        python {input.script:q} --country-code {wildcards.code:q} --output-dir {params.cache_dir:q} {params.refresh}
+        """
+
+
+rule build_reference_fuel_unsd:
+    input:
+        script="scripts/build_reference_fuel_unsd.py",
+        downloader="scripts/download_unsd_sdmx.py",
+        mapping="config/unsd/fuel_mapping.yaml",
+        transactions="config/unsd/industry_transactions.csv",
+        structure=rules.download_unsd_structure.output.structure,
+        observations=unsd_country_files,
+    output:
+        reference=f"{results_dir}/tables/fuel_consumption_reference.csv",
+    params:
+        unsd_path=unsd_cache_dir,
+        countries=countries,
+        year=years[0],
+        stale_warning_years=fuel_validation_config.get(
+            "stale_observation_warning_years", 5
+        ),
+        shift_coal=(
+            "--shift-coal-to-elec"
+            if fuel_validation_config.get("shift_coal_to_elec", True)
+            else ""
+        ),
+        other_industries=(
+            "--include-other-industries"
+            if fuel_validation_config.get("include_other_industries", True)
+            else ""
+        ),
+    shell:
+        """
+        python {input.script:q} --unsd-path {params.unsd_path:q} --transactions-path {input.transactions:q} --fuel-mapping-path {input.mapping:q} --year {params.year} --countries {params.countries:q} {params.shift_coal} {params.other_industries} --stale-warning-years {params.stale_warning_years} --output {output.reference:q}
+        """
+
+
+rule validate_fuel_consumption:
+    input:
+        FUEL_VALIDATION_OUTPUTS,
+
+
+rule validate_all:
+    input:
+        rules.visualize_data.output,
+        rules.validate_transmission_network.input,
+        rules.validate_co2_comparison.input,
+        fuel_validation=FUEL_VALIDATION_OUTPUTS,
+        prefecture_generation=PREFECTURE_GENERATION_OUTPUTS,
+
 
 rule create_example_DE:
     output:
@@ -581,6 +830,12 @@ rule create_example_DE:
 
         n = pypsa.examples.scigrid_de()
         n.buses["country"] = "DE"
+        # Solve the example network to provide dispatch for validation.
+        status, condition = n.optimize(solver_name="highs")
+        if status != "ok" or condition != "optimal":
+            raise RuntimeError(
+                f"Example network optimization failed: {status}, {condition}"
+            )
         n.export_to_netcdf(output[0])
         print(f"Created example network at {output[0]}")
 
@@ -606,3 +861,67 @@ rule build_health_status:
         ),
     script:
         "scripts/build_health_status.py"
+
+
+# Validation of annual electricity generation per prefecture against METI
+# statistics (Japan only, see PREFECTURE_GENERATION_ENABLED). Included in
+# validate_all; standalone: snakemake -j1 validate_prefecture_generation
+if PREFECTURE_GENERATION_ENABLED:
+
+    rule build_reference_generation_meti_prefecture:
+        input:
+            workbook=prefecture_generation_config["meti_generation"],
+            settings=prefecture_generation_config["settings"],
+            script="scripts/build_reference_generation_meti_prefecture.py",
+        output:
+            reference=f"{results_dir}/tables/prefecture_generation_reference.csv",
+        log:
+            f"{logs_dir}/build_reference_generation_meti_prefecture.log",
+        shell:
+            """
+            python {input.script:q} --input {input.workbook:q} --config {input.settings:q} --output {output.reference:q} 2>{log:q}
+            """
+
+    rule build_network_prefecture_generation:
+        input:
+            network=network_path,
+            shapes=prefecture_generation_config["prefecture_shapes"],
+            settings=prefecture_generation_config["settings"],
+            script="scripts/build_network_prefecture_generation.py",
+        output:
+            generation=f"{results_dir}/tables/prefecture_generation_model.csv",
+            bus_map=f"{results_dir}/tables/prefecture_generation_bus_map.csv",
+        log:
+            f"{logs_dir}/build_network_prefecture_generation.log",
+        shell:
+            """
+            python {input.script:q} --network {input.network:q} --shapes {input.shapes:q} --config {input.settings:q} --output {output.generation:q} --bus-output {output.bus_map:q} 2>{log:q}
+            """
+
+    rule compare_prefecture_generation:
+        input:
+            model=f"{results_dir}/tables/prefecture_generation_model.csv",
+            reference=f"{results_dir}/tables/prefecture_generation_reference.csv",
+            bus_map=f"{results_dir}/tables/prefecture_generation_bus_map.csv",
+            settings=prefecture_generation_config["settings"],
+            script="scripts/compare_prefecture_generation.py",
+        output:
+            comparison=f"{results_dir}/tables/prefecture_generation_comparison.csv",
+            region_comparison=f"{results_dir}/tables/region_generation_comparison.csv",
+            summary=f"{results_dir}/tables/prefecture_generation_validation_summary.csv",
+            plot_national=f"{results_dir}/figures/prefecture_generation_national.png",
+            plot_prefecture=f"{results_dir}/figures/prefecture_generation_by_carrier.png",
+            plot_prefecture_total=f"{results_dir}/figures/prefecture_generation_total.png",
+            plot_region=f"{results_dir}/figures/region_generation_by_carrier.png",
+        log:
+            f"{logs_dir}/compare_prefecture_generation.log",
+        params:
+            model_year=years[0],
+        shell:
+            """
+            python {input.script:q} --model {input.model:q} --reference {input.reference:q} --bus-map {input.bus_map:q} --config {input.settings:q} --output {output.comparison:q} --region-output {output.region_comparison:q} --summary-output {output.summary:q} --model-year {params.model_year} --plot-national {output.plot_national:q} --plot-prefecture {output.plot_prefecture:q} --plot-prefecture-total {output.plot_prefecture_total:q} --plot-region {output.plot_region:q} 2>{log:q}
+            """
+
+    rule validate_prefecture_generation:
+        input:
+            PREFECTURE_GENERATION_OUTPUTS,

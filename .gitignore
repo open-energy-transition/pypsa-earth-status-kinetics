@@ -179,6 +179,7 @@ results/*
 # data files
 *.nc
 *.geojson
+!data/japan/administrative_boundaries/japan_prefectures_2023.geojson
 *.txt
 data/ember/
 
@@ -193,3 +194,6 @@ doc/_build/
 
 # Retrieved IRENA electricity generation dataset
 data/electricity_generation/C-ELECGEN_20260713-113435.csv
+
+# UNSD SDMX cache
+data/unsd_sdmx/
