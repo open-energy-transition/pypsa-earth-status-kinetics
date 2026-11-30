@@ -17,14 +17,14 @@ import pandas as pd
 
 def plot_heat_statistics(table, output_path):
     """Create horizontal bar plots of heating capacity and annual heat production."""
-    required_columns = {"carrier", "category", "capacity_mw", "heat_output_mwh"}
+    required_columns = {"carrier", "category", "heat_capacity_mw", "heat_output_mwh"}
     missing = required_columns - set(table.columns)
 
     if missing:
         raise ValueError(f"Missing columns: {sorted(missing)}")
 
     production = table[table["category"] == "production"].set_index("carrier")
-    capacity = (production["capacity_mw"] / 1e3).sort_values()  # GW
+    capacity = (production["heat_capacity_mw"] / 1e3).sort_values()  # GW
     heat = (production["heat_output_mwh"] / 1e6).sort_values()  # TWh
 
     fig, axes = plt.subplots(1, 2, figsize=(16, max(4, 0.4 * len(production) + 1.5)))
@@ -42,7 +42,7 @@ def plot_heat_statistics(table, output_path):
             ax.set_axis_off()
     else:
         panels = [
-            (axes[0], capacity, "Installed capacity (GW)", "{:,.2f}"),
+            (axes[0], capacity, "Installed heat capacity (GW)", "{:,.2f}"),
             (axes[1], heat, "Annual heat production (TWh)", "{:,.2f}"),
         ]
         for ax, values, label, fmt in panels:

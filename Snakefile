@@ -648,9 +648,10 @@ rule build_network_heat_statistics:
         script="scripts/build_network_heat_statistics.py",
     output:
         statistics=f"{results_dir}/tables/heat_statistics_by_carrier.csv",
+        demand=f"{results_dir}/tables/heat_demand_by_sector.csv",
     shell:
         """
-        python {input.script:q} --network {input.network:q} --output {output.statistics:q}
+        python {input.script:q} --network {input.network:q} --output {output.statistics:q} --demand-output {output.demand:q}
         """
 
 
@@ -669,6 +670,7 @@ rule plot_heat_statistics:
 rule validate_heat:
     input:
         f"{results_dir}/tables/heat_statistics_by_carrier.csv",
+        f"{results_dir}/tables/heat_demand_by_sector.csv",
         f"{results_dir}/figures/heat_statistics_by_carrier.png",
 
 
@@ -818,6 +820,7 @@ rule validate_all:
         rules.validate_co2_comparison.input,
         fuel_validation=FUEL_VALIDATION_OUTPUTS,
         prefecture_generation=PREFECTURE_GENERATION_OUTPUTS,
+        heat=rules.validate_heat.input,
 
 
 rule create_example_DE:

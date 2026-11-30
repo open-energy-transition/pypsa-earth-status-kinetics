@@ -1,0 +1,51 @@
+<!--
+SPDX-FileCopyrightText: PyPSA-Earth and PyPSA-Eur Authors
+
+SPDX-License-Identifier: CC-BY-4.0
+-->
+
+# Heating sector statistics
+
+PyPSA-Earth-Status calculates annual heating sector statistics from solved sector-coupled PyPSA networks: installed heat capacity, annual heat production, energy input and average efficiency for each heating technology, and an annual heat balance per heat sector, including unmet heat demand. The statistics do not depend on the country of the network.
+
+## Run the workflow
+
+The heating statistics are a dependency of the `validate_all` target:
+
+```bash
+snakemake -j 1 validate_all
+```
+
+For the heating statistics only:
+
+```bash
+snakemake -j 1 validate_heat
+```
+
+The workflow uses the network configured in `network_validation.network_path`. Electricity-only networks produce empty tables and a figure stating that no heating components are available.
+
+## Method
+
+- **Heating technologies.** A link is a heating technology if one of its output buses (`bus1`, `bus2`, ...) is a heat or thermal storage bus. Heat output is read from that port, so technologies with heat on `bus2` (e.g. CHP) are handled correctly. Generators on heat buses (solar thermal) are included; load shedding is excluded.
+- **Annual energy.** All annual values are weighted with the snapshot weightings, so hourly and multi-hour (e.g. 168h) networks are handled the same way.
+- **Heat capacity.** `p_nom_opt` of a link is its nominal input capacity at `bus0`. The heat capacity is `p_nom_opt × efficiency` of the heat output port (`efficiency` for `bus1`, `efficiency2` for `bus2`, ...). For solar thermal generators, `p_nom_opt` is already the heat capacity.
+- **Heat pump convention.** For links with a time-dependent efficiency, such as the COP of heat pumps, the efficiency is averaged over the year, weighted by the snapshot weightings, before calculating the heat capacity. The resulting heat capacity is therefore an annual average and not the capacity at the coldest hour.
+- **Thermal storage.** Water tank chargers and dischargers are reported with `category = storage`. They move heat in time and are not counted as heat production.
+- **Unmet heat demand.** Dispatch of load shedding generators on heat buses is reported as unmet heat demand, in MWh and as a share of the heat demand of the sector.
+- **Heat balance.** For each heat sector, `balance_residual_mwh = heat_production_mwh + storage_net_mwh + unmet_heat_mwh - heat_demand_mwh`. A residual close to zero confirms that every heat flow is counted once.
+
+## Output files
+
+Files are written under `results/<validation_name>/`.
+
+| Output | Description |
+| --- | --- |
+| `tables/heat_statistics_by_carrier.csv` | Input capacity (MW), heat capacity (MW), annual heat output (MWh), energy input (MWh) and average efficiency by heating carrier, with `category` `production` or `storage`. |
+| `tables/heat_demand_by_sector.csv` | Annual heat demand, heat production, net storage flows, unmet heat demand (MWh and %) and balance residual by heat sector, with a `total` row. |
+| `figures/heat_statistics_by_carrier.png` | Installed heat capacity and annual heat production by technology, excluding thermal storage. |
+
+## Interpreting the results
+
+- `efficiency` is the annual average `heat_output_mwh / input_mwh`; for heat pumps it is the annual average COP.
+- `storage_net_mwh` is the heat returned by thermal storage minus the heat sent to it. It is slightly negative because of storage losses.
+- The heat demand is the useful heat demand of the model. Heat production is the heat delivered by the heating technologies to the heat buses.
