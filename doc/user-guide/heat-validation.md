@@ -30,9 +30,9 @@ The workflow uses the network configured in `network_validation.network_path`. E
 - **Annual energy.** All annual values are weighted with the snapshot weightings, so hourly and multi-hour (e.g. 168h) networks are handled the same way.
 - **Heat capacity.** `p_nom_opt` of a link is its nominal input capacity at `bus0`. The heat capacity is `p_nom_opt × efficiency` of the heat output port (`efficiency` for `bus1`, `efficiency2` for `bus2`, ...). For solar thermal generators, `p_nom_opt` is already the heat capacity.
 - **Heat pump convention.** For links with a time-dependent efficiency, such as the COP of heat pumps, the efficiency is averaged over the year, weighted by the snapshot weightings, before calculating the heat capacity. The resulting heat capacity is therefore an annual average and not the capacity at the coldest hour.
-- **Thermal storage.** Water tank chargers and dischargers are reported with `category = storage`. They move heat in time and are not counted as heat production.
-- **Unmet heat demand.** Dispatch of load shedding generators on heat buses is reported as unmet heat demand, in MWh and as a share of the heat demand of the sector.
-- **Heat balance.** For each heat sector, `balance_residual_mwh = heat_production_mwh + storage_net_mwh + unmet_heat_mwh - heat_demand_mwh`. A residual close to zero confirms that every heat flow is counted once.
+- **Heat production and internal heat transfers.** A link whose input bus (`bus0`) is itself a heat or thermal storage bus only moves heat that was already produced, so it is reported with `category = transfer` and not counted as heat production. This includes water tank chargers and dischargers. The classification uses the network topology, not carrier names.
+- **Unmet heat demand.** Dispatch of load shedding generators on heat buses, multiplied by the generator `sign` attribute, is reported as unmet heat demand, in MWh and as a share of the heat demand of the sector.
+- **Heat balance.** For each heat sector, `balance_residual_mwh = heat_production_mwh + transfer_net_mwh + unmet_heat_mwh - heat_demand_mwh`. A residual close to zero confirms that every heat flow is counted once.
 
 ## Output files
 
@@ -40,14 +40,14 @@ Files are written under `results/<validation_name>/`.
 
 | Output | Description |
 | --- | --- |
-| `tables/heat_statistics_by_carrier.csv` | Input capacity (MW), heat capacity (MW), annual heat output (MWh), energy input (MWh) and average efficiency by heating carrier, with `category` `production` or `storage`. |
-| `tables/heat_demand_by_sector.csv` | Annual heat demand, heat production, net storage flows, unmet heat demand (MWh and %) and balance residual by heat sector, with a `total` row. |
-| `figures/heat_statistics_by_carrier.png` | Installed heat capacity and annual heat production by technology, excluding thermal storage. |
+| `tables/heat_statistics_by_carrier.csv` | Input capacity (MW), heat capacity (MW), annual heat output (MWh), energy input (MWh) and average efficiency by heating carrier, with `category` `production` or `transfer`. |
+| `tables/heat_demand_by_sector.csv` | Annual heat demand, heat production, net internal heat transfers, unmet heat demand (MWh and %) and balance residual by heat sector, with a `total` row. |
+| `figures/heat_statistics_by_carrier.png` | Installed heat capacity (GWth) and annual heat production by technology, excluding internal heat transfers. |
 
 ## Interpreting the results
 
 - `efficiency` is the annual average `heat_output_mwh / input_mwh`; for heat pumps it is the annual average COP.
-- `storage_net_mwh` is the heat returned by thermal storage minus the heat sent to it. It is slightly negative because of storage losses.
+- `transfer_net_mwh` is the heat delivered to a heat sector by internal heat transfers minus the heat taken from it. With water tanks only, it is slightly negative because of storage losses.
 - The heat demand is the useful heat demand of the model. Heat production is the heat delivered by the heating technologies to the heat buses.
 
 ## Japan Energy Database (JED)

@@ -14,7 +14,6 @@ import pypsa
 logger = logging.getLogger(__name__)
 
 HEAT_BUS_KEYWORDS = ("heat", "water tanks", "water pits")
-STORAGE_KEYWORDS = ("water tanks", "water pits")
 
 COLUMNS = [
     "carrier",
@@ -31,7 +30,7 @@ DEMAND_COLUMNS = [
     "sector",
     "heat_demand_mwh",
     "heat_production_mwh",
-    "storage_net_mwh",
+    "transfer_net_mwh",
     "unmet_heat_mwh",
     "unmet_heat_share_pct",
     "balance_residual_mwh",
@@ -53,11 +52,26 @@ def is_heat_carrier(carrier):
     return any(keyword in str(carrier) for keyword in HEAT_BUS_KEYWORDS)
 
 
-def heat_category(carrier):
-    """Classify a heating carrier as thermal storage or heat production."""
-    if any(keyword in carrier for keyword in STORAGE_KEYWORDS):
-        return "storage"
-    return "production"
+def link_heat_category(n, links):
+    """
+    Classify links that feed heat buses as heat production or heat transfer.
+
+    A link whose input (bus0) is itself a heat or thermal storage bus only moves
+    heat that was already produced (e.g. water tank chargers and dischargers),
+    so it is an internal heat transfer and not heat production.
+    """
+    from_heat_bus = n.links.loc[links, "bus0"].map(n.buses.carrier).map(is_heat_carrier)
+    return from_heat_bus.map({True: "transfer", False: "production"})
+
+
+def generator_dispatch(n, generators, weights):
+    """Annual dispatch of generators in MWh, accounting for the sign attribute."""
+    return (
+        n.generators_t.p[generators]
+        .mul(n.generators.loc[generators, "sign"], axis=1)
+        .mul(weights, axis=0)
+        .sum()
+    )
 
 
 def heat_port_efficiency(n, links, port, weights):
@@ -119,6 +133,7 @@ def link_heat_statistics(n, weights):
         {
             "carrier": n.links.loc[links, "carrier"],
             "component": "Link",
+            "category": link_heat_category(n, links),
             "input_capacity_mw": input_capacity,
             "heat_capacity_mw": input_capacity * efficiency.reindex(links),
             "heat_output_mwh": heat_output,
@@ -141,9 +156,11 @@ def generator_heat_statistics(n, weights):
         {
             "carrier": n.generators.loc[generators, "carrier"],
             "component": "Generator",
+            "category": "production",
             "input_capacity_mw": float("nan"),
-            "heat_capacity_mw": n.generators.loc[generators, "p_nom_opt"],
-            "heat_output_mwh": n.generators_t.p[generators].mul(weights, axis=0).sum(),
+            "heat_capacity_mw": n.generators.loc[generators, "p_nom_opt"]
+            * n.generators.loc[generators, "sign"],
+            "heat_output_mwh": generator_dispatch(n, generators, weights),
             "input_mwh": float("nan"),
         }
     )
@@ -163,13 +180,12 @@ def build_statistics(n):
         return pd.DataFrame(columns=COLUMNS)
 
     table = (
-        assets.groupby(["carrier", "component"], as_index=False)[
+        assets.groupby(["carrier", "component", "category"], as_index=False)[
             ["input_capacity_mw", "heat_capacity_mw", "heat_output_mwh", "input_mwh"]
         ]
         .sum(min_count=1)
         .sort_values("heat_output_mwh", ascending=False)
     )
-    table["category"] = table["carrier"].map(heat_category)
     # Annual average efficiency (COP for heat pumps) = heat output / energy input
     table["efficiency"] = table["heat_output_mwh"] / table["input_mwh"]
 
@@ -193,21 +209,21 @@ def link_flows_into_heat_buses(n, weights, heat_buses):
             pd.DataFrame(
                 {
                     "sector": n.links.loc[links, f"bus{port}"].map(n.buses.carrier),
-                    "category": n.links.loc[links, "carrier"].map(heat_category),
+                    "category": link_heat_category(n, links),
                     "energy": energy,
                 }
             )
         )
 
     if not flows:
-        return pd.DataFrame(columns=["production", "storage"])
+        return pd.DataFrame(columns=["production", "transfer"])
 
     return (
         pd.concat(flows)
         .groupby(["sector", "category"])["energy"]
         .sum()
         .unstack("category")
-        .reindex(columns=["production", "storage"])
+        .reindex(columns=["production", "transfer"])
     )
 
 
@@ -216,7 +232,7 @@ def heat_demand_statistics(n, weights):
     Annual heat balance per heat sector.
 
     The sector is the carrier of the heat bus, e.g. "residential rural heat".
-    Heat demand is met by heat production, net thermal storage flows and unmet
+    Heat demand is met by heat production, net internal heat transfers and unmet
     heat demand (load shedding). The balance residual is close to zero when
     every flow is counted once.
     """
@@ -240,10 +256,8 @@ def heat_demand_statistics(n, weights):
         n.generators.bus.isin(heat_buses) & (n.generators.carrier == "load shedding")
     ]
     unmet = (
-        n.generators_t.p[shedding]
+        generator_dispatch(n, shedding, weights)
         .clip(lower=0)
-        .mul(weights, axis=0)
-        .sum()
         .groupby(n.generators.loc[shedding, "bus"].map(sector))
         .sum()
     )
@@ -252,9 +266,7 @@ def heat_demand_statistics(n, weights):
         n.generators.bus.isin(heat_buses) & (n.generators.carrier != "load shedding")
     ]
     generator_production = (
-        n.generators_t.p[generators]
-        .mul(weights, axis=0)
-        .sum()
+        generator_dispatch(n, generators, weights)
         .groupby(n.generators.loc[generators, "bus"].map(sector))
         .sum()
     )
@@ -266,7 +278,7 @@ def heat_demand_statistics(n, weights):
             "heat_production_mwh": link_flows["production"].add(
                 generator_production, fill_value=0
             ),
-            "storage_net_mwh": link_flows["storage"],
+            "transfer_net_mwh": link_flows["transfer"],
             "unmet_heat_mwh": unmet,
         }
     )
@@ -278,7 +290,7 @@ def heat_demand_statistics(n, weights):
     )
     table["balance_residual_mwh"] = (
         table["heat_production_mwh"]
-        + table["storage_net_mwh"]
+        + table["transfer_net_mwh"]
         + table["unmet_heat_mwh"]
         - table["heat_demand_mwh"]
     )

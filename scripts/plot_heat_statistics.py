@@ -24,7 +24,7 @@ def plot_heat_statistics(table, output_path):
         raise ValueError(f"Missing columns: {sorted(missing)}")
 
     production = table[table["category"] == "production"].set_index("carrier")
-    capacity = (production["heat_capacity_mw"] / 1e3).sort_values()  # GW
+    capacity = (production["heat_capacity_mw"] / 1e3).sort_values()  # GWth
     heat = (production["heat_output_mwh"] / 1e6).sort_values()  # TWh
 
     fig, axes = plt.subplots(1, 2, figsize=(16, max(4, 0.4 * len(production) + 1.5)))
@@ -42,7 +42,7 @@ def plot_heat_statistics(table, output_path):
             ax.set_axis_off()
     else:
         panels = [
-            (axes[0], capacity, "Installed heat capacity (GW)", "{:,.2f}"),
+            (axes[0], capacity, "Installed heat capacity (GWth)", "{:,.2f}"),
             (axes[1], heat, "Annual heat production (TWh)", "{:,.2f}"),
         ]
         for ax, values, label, fmt in panels:
@@ -68,7 +68,7 @@ def plot_heat_statistics(table, output_path):
             ax.set_xlim(0, xmax * 1.15)
 
     fig.suptitle(
-        "Heating sector by technology (excluding thermal storage)",
+        "Heating sector by technology (excluding internal heat transfers)",
         fontsize=16,
         fontweight="bold",
     )
