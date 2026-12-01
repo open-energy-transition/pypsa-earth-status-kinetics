@@ -94,3 +94,29 @@ To retrieve the dataset:
 ```bash
 snakemake -j 1 retrieve_jed
 ```
+
+### Residential heat demand per prefecture
+
+For Japanese networks, the residential heat demand of the model is compared per prefecture with the JED. The comparison runs automatically and is included in `validate_all` together with the prefecture generation validation, whose bus map it uses to assign every heat bus to the prefecture of its location.
+
+```bash
+snakemake -j 1 validate_heat_demand_prefecture
+```
+
+```yaml
+heat_demand_validation:
+  enable: true
+  settings: "config/japan_heat_demand.yaml"
+```
+
+- **Reference year.** The latest JED year is 2019. A warning is logged when the model year differs.
+- **Prefecture totals.** The 47 prefecture rows of the JED are used directly; summing municipalities would double count the wards of designated cities.
+- **Same end uses.** Only space heating (`res_heat`) and water heating (`res_boiler`) are compared, the end uses covered by the model heat demand. Space cooling and other uses are excluded.
+- **Final energy to useful heat.** For every prefecture, `useful heat = Σ fuel (final energy × (res_heat + res_boiler) × efficiency)`. The conversion efficiencies per fuel are simplified assumptions set in `config/japan_heat_demand.yaml`. Electricity uses 1.0, because heat pumps are not separated from resistive heating in the JED.
+- **Model groups.** Model heat loads are grouped by carrier into `residential` (residential rural and urban decentral heat), `services` and `urban_central`. Only `residential` is compared with the JED; `services` and `urban_central` are reported separately, because urban central heat serves residential and services together and cannot be split.
+
+| Output | Description |
+| --- | --- |
+| `tables/heat_demand_reference_jed.csv` | JED final energy for space and water heating and useful heat per prefecture (MWh). |
+| `tables/heat_demand_prefecture_comparison.csv` | Model residential heat demand vs JED useful heat per prefecture, with differences, model services and urban central heat demand, and a `total` row. |
+| `figures/heat_demand_prefecture_comparison.png` | JED useful heat, model residential and model urban central heat demand per prefecture (TWh). |
