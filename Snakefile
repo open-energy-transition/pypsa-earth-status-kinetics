@@ -37,6 +37,7 @@ validation_name = validation_config["name"]
 transmission_validation_config = config.get("transmission_validation", {})
 fuel_validation_config = config.get("fuel_validation", {})
 prefecture_generation_config = config.get("prefecture_generation_validation", {})
+solar_thermal_config = config.get("solar_thermal_validation", {})
 
 transmission_osm_lines = transmission_validation_config.get(
     "osm_lines",
@@ -109,6 +110,19 @@ PREFECTURE_GENERATION_OUTPUTS = (
         f"{results_dir}/figures/region_generation_by_carrier.png",
     ]
     if PREFECTURE_GENERATION_ENABLED
+    else []
+)
+
+# Japan only: the solar thermal validation runs automatically when the validated
+# network includes Japan ("JP" in network_validation.countries).
+SOLAR_THERMAL_ENABLED = "JP" in countries and solar_thermal_config.get("enable", True)
+
+SOLAR_THERMAL_OUTPUTS = (
+    [
+        f"{results_dir}/tables/solar_thermal_comparison.csv",
+        f"{results_dir}/figures/solar_thermal_comparison.png",
+    ]
+    if SOLAR_THERMAL_ENABLED
     else []
 )
 
@@ -821,6 +835,7 @@ rule validate_all:
         fuel_validation=FUEL_VALIDATION_OUTPUTS,
         prefecture_generation=PREFECTURE_GENERATION_OUTPUTS,
         heat=rules.validate_heat.input,
+        solar_thermal=SOLAR_THERMAL_OUTPUTS,
 
 
 rule create_example_DE:
@@ -942,3 +957,30 @@ rule retrieve_jed:
         curl --fail --location --retry 3 --output {output:q} {params.url:q}
         echo "{params.checksum}  {output}" | md5sum --check
         """
+
+
+# Validation of solar thermal against IEA SHC Solar Heat Worldwide (Japan only,
+# see SOLAR_THERMAL_ENABLED). Included in validate_all; standalone:
+# snakemake -j1 validate_solar_thermal
+if SOLAR_THERMAL_ENABLED:
+
+    rule compare_solar_thermal:
+        input:
+            statistics=f"{results_dir}/tables/heat_statistics_by_carrier.csv",
+            reference=solar_thermal_config["reference"],
+            script="scripts/compare_solar_thermal.py",
+        output:
+            comparison=f"{results_dir}/tables/solar_thermal_comparison.csv",
+            figure=f"{results_dir}/figures/solar_thermal_comparison.png",
+        log:
+            f"{logs_dir}/compare_solar_thermal.log",
+        params:
+            model_year=years[0],
+        shell:
+            """
+            python {input.script:q} --statistics {input.statistics:q} --reference {input.reference:q} --country JP --model-year {params.model_year} --output {output.comparison:q} --plot {output.figure:q} 2>{log:q}
+            """
+
+    rule validate_solar_thermal:
+        input:
+            SOLAR_THERMAL_OUTPUTS,
