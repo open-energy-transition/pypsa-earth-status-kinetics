@@ -13,6 +13,9 @@ prefecture of its location, using the bus map of the prefecture generation
 validation. The residential model demand is compared with the JED useful heat
 for space and water heating; services and urban central demand are reported
 separately because they cannot be split by sector.
+
+If the network has no heat loads (e.g. electricity-only networks), the model
+values are left empty instead of being reported as zero.
 """
 
 import argparse
@@ -76,11 +79,17 @@ def build_comparison(model, reference, bus_map, model_year):
             "heat_final_mwh": "reference_heat_final_mwh",
         }
     )
-    table = table.join(model.add_prefix("model_").add_suffix("_mwh")).fillna(0.0)
+    table = table.join(model.add_prefix("model_").add_suffix("_mwh"))
+
+    if model.empty:
+        logger.warning("The network has no heat demand; comparison not available.")
+    else:
+        table = table.fillna(0.0)
+
     table["has_bus"] = table.index.isin(bus_map["prefecture"])
     table = table.rename_axis("prefecture").reset_index()
 
-    total = table.drop(columns=["prefecture", "has_bus"]).sum()
+    total = table.drop(columns=["prefecture", "has_bus"]).sum(min_count=1)
     table.loc[len(table)] = {"prefecture": "total", "has_bus": True, **total}
 
     table["difference_mwh"] = (
@@ -125,10 +134,15 @@ def plot_comparison(table, output_path):
     ax.legend(loc="lower right")
 
     total = table.set_index("prefecture").loc["total"]
+    model_label = (
+        "not represented in the network"
+        if pd.isna(total["model_residential_mwh"])
+        else f"{total['model_residential_mwh'] / 1e6:.1f} TWh"
+    )
     ax.set_title(
         f"Residential heat demand per prefecture: model {int(total['model_year'])}"
         f" vs JED {int(total['reference_year'])}\n"
-        f"Japan: model residential {total['model_residential_mwh'] / 1e6:.1f} TWh,"
+        f"Japan: model residential {model_label},"
         f" JED {total['reference_heat_useful_mwh'] / 1e6:.1f} TWh",
         fontsize=11,
     )
@@ -169,6 +183,10 @@ def main():
     plot_comparison(table, args.plot)
 
     total = table.set_index("prefecture").loc["total"]
+
+    if pd.isna(total["model_residential_mwh"]):
+        return
+
     logger.info(
         "Residential heat demand, Japan: model %.1f TWh, JED %.1f TWh (%+.0f%%)",
         total["model_residential_mwh"] / 1e6,

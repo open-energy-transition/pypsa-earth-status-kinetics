@@ -11,6 +11,9 @@ The model values are taken from the heating statistics by carrier
 contains "solar thermal". The reference covers glazed and unglazed water
 collectors, which supply the same heat (space heating and hot water) as the
 solar thermal generators of the model; air collectors are not included.
+
+If the network has no solar thermal (e.g. electricity-only networks), the model
+values are left empty instead of being reported as zero.
 """
 
 import argparse
@@ -44,6 +47,11 @@ def model_solar_thermal(statistics):
         statistics["carrier"].str.contains("solar thermal")
         & (statistics["category"] == "production")
     ]
+
+    if solar.empty:
+        logger.warning("The network has no solar thermal; comparison not available.")
+        return float("nan"), float("nan")
+
     return solar["heat_capacity_mw"].sum(), solar["heat_output_mwh"].sum() / 1e3
 
 
@@ -104,11 +112,18 @@ def plot_comparison(table, country, output_path):
         values.plot.bar(ax=ax, color=["tab:blue", "tab:gray"], rot=0, zorder=3)
         ax.grid(axis="y", alpha=0.3, zorder=0)
         ax.set_ylabel(label)
-        ax.set_title(f"{row['difference_pct']:+.0f}% vs reference", fontsize=11)
+        title = (
+            "Not represented in the network"
+            if pd.isna(row["model"])
+            else f"{row['difference_pct']:+.0f}% vs reference"
+        )
+        ax.set_title(title, fontsize=11)
         ax.spines["top"].set_visible(False)
         ax.spines["right"].set_visible(False)
 
         for index, value in enumerate(values):
+            if pd.isna(value):
+                continue
             ax.annotate(
                 f"{value:,.2f}",
                 xy=(index, value),
