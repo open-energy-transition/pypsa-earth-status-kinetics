@@ -40,6 +40,7 @@ COLUMNS = [
     "model_residential_mwh",
     "difference_mwh",
     "difference_pct",
+    "normalized_absolute_error_pct_prefecture",
     "model_services_mwh",
     "model_urban_central_mwh",
     "has_bus",
@@ -98,6 +99,21 @@ def build_comparison(model, reference, bus_map, model_year):
     table["difference_pct"] = (
         100 * table["difference_mwh"] / table["reference_heat_useful_mwh"]
     )
+    # Measure spatial discrepancies without cancellation across prefectures.
+    regional = table.loc[table["prefecture"] != "total"]
+    reference_total = regional["reference_heat_useful_mwh"].sum()
+    absolute_error = regional["difference_mwh"].abs().sum(min_count=1)
+
+    table["normalized_absolute_error_pct_prefecture"] = float("nan")
+
+    if reference_total > 0 and not model.empty:
+        table.loc[
+            table["prefecture"] == "total",
+            "normalized_absolute_error_pct_prefecture",
+        ] = (
+            100 * absolute_error / reference_total
+        )
+
     table["model_year"] = model_year
     table["reference_year"] = int(reference["reference_year"].iloc[0])
 
