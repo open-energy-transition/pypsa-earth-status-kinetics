@@ -95,15 +95,15 @@ fuels:
   Hard coal: coal
   Heat: heat
   Hrad coal: coal
-  Industrial Waste: biomass
-  Industrial waste: biomass
+  Industrial Waste: waste
+  Industrial waste: waste
   Kerosene-type Jet Fuel: oil
   Lignite: coal
   Liquefied petroleum gas (LPG): oil
   Liquified Petroleum Gas (LPG): oil
   Lubricants: oil
   Motor Gasoline: oil
-  Municipal Wastes: biomass
+  Municipal Wastes: waste
   Naphtha: oil
   Natural Gas (including LNG): gas
   Natural gas (including LNG): gas
