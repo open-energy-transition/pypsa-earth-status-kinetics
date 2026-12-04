@@ -11,7 +11,7 @@ sys.path.append("./scripts")
 from os.path import normpath, exists, isdir
 from shutil import copyfile, move
 
-from helpers import create_country_list
+from helpers import create_country_list, get_validation_years
 from download_unsd_sdmx import country_to_unsd_area
 
 # Create a temporary backup of the validation results before Snakemake deletes it
@@ -30,7 +30,7 @@ validation_config = config["network_validation"]
 
 network_path = validation_config["network_path"]
 countries = validation_config["countries"]
-years = validation_config["year"]
+model_year, reference_year = get_validation_years(config)
 
 validation_name = validation_config["name"]
 
@@ -249,6 +249,7 @@ rule build_reference_statistics:
         gen_ember="resources/clean/ember_generation_data.csv",
         gen_irena="resources/clean/irena_generation_data.csv",
     output:
+        reference_years=f"{results_dir}/tables/reference_years.csv",
         demand=f"{reference_statistics_dir}/demand.csv",
         installed_capacity=f"{reference_statistics_dir}/installed_capacity.csv",
         electricity_generation=(
@@ -258,7 +259,7 @@ rule build_reference_statistics:
         f"{logs_dir}/build_reference_statistics.log",
     params:
         datasets=config["datasets"],
-        year=years,
+        year=[reference_year],
         countries=countries,
     script:
         "scripts/build_reference_statistics.py"
@@ -276,7 +277,7 @@ rule build_network_statistics:
         f"{logs_dir}/build_network_statistics.log",
     params:
         network_path=network_path,
-        year=years,
+        year=[model_year],
         countries=countries,
         shapefile=validation_config["shapefile"],
         validate_cross_border_capacity=validation_config[
@@ -463,6 +464,7 @@ rule validate_transmission_network:
 
 rule make_comparison:
     input:
+        reference_years=rules.build_reference_statistics.output.reference_years,
         demand_network=f"{network_statistics_dir}/demand.csv",
         installed_capacity_network=f"{network_statistics_dir}/installed_capacity.csv",
         optimal_capacity_network=f"{network_statistics_dir}/optimal_capacity.csv",
@@ -549,7 +551,7 @@ rule build_network_co2_statistics:
         summary=f"{results_dir}/tables/co2_emissions_by_carrier.csv",
         detail=f"{results_dir}/tables/co2_emissions_by_asset.csv",
     params:
-        year=years[0],
+        year=model_year,
     shell:
         """
         python {input.script:q} --network {input.network:q} --year {params.year} --output {output.summary:q} --detail-output {output.detail:q}
@@ -652,7 +654,7 @@ rule build_network_fuel_statistics:
         detail=f"{results_dir}/tables/fuel_consumption_by_asset.csv",
         shedding=f"{results_dir}/tables/fuel_load_shedding.csv",
     params:
-        year=years[0],
+        year=model_year,
     shell:
         """
         python {input.script:q} --network {input.network:q} --year {params.year} --mapping {input.mapping:q} --output {output.summary:q} --detail-output {output.detail:q} --shedding-output {output.shedding:q}
@@ -756,7 +758,7 @@ rule build_reference_fuel_unsd:
     params:
         unsd_path=unsd_cache_dir,
         countries=countries,
-        year=years[0],
+        year=reference_year,
         stale_warning_years=fuel_validation_config.get(
             "stale_observation_warning_years", 5
         ),
@@ -886,7 +888,7 @@ if PREFECTURE_GENERATION_ENABLED:
         log:
             f"{logs_dir}/compare_prefecture_generation.log",
         params:
-            model_year=years[0],
+            model_year=model_year,
         shell:
             """
             python {input.script:q} --model {input.model:q} --reference {input.reference:q} --bus-map {input.bus_map:q} --config {input.settings:q} --output {output.comparison:q} --region-output {output.region_comparison:q} --summary-output {output.summary:q} --model-year {params.model_year} --plot-national {output.plot_national:q} --plot-prefecture {output.plot_prefecture:q} --plot-prefecture-total {output.plot_prefecture_total:q} --plot-region {output.plot_region:q} 2>{log:q}
