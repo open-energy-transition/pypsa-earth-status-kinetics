@@ -118,7 +118,7 @@ def process_reference_statistics(inputs, outputs, config):
         )
     to_csv_nafix(df_generation, outputs["electricity_generation"])
 
-    if "reference_years" in outputs:
+    if "reference_years" in outputs.keys():
         pd.DataFrame(reference_years).to_csv(outputs["reference_years"], index=False)
 
 
