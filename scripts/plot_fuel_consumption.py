@@ -21,6 +21,7 @@ FUEL_COLORS = {
     "oil": "#C2185B",
     "coal": "#202020",
     "biomass": "#2CA02C",
+    "waste": "#8C564B",
     "hydrogen": "#17BECF",
     "heat": "#D62728",
     "unclassified": "#bbbbbb",
