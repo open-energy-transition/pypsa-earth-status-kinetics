@@ -42,6 +42,8 @@ SPDX-License-Identifier: CC-BY-4.0
 
 ### Minor Changes and bug-fixing
 
+* [Separate waste from biomass in fuel consumption validation PR #14](https://github.com/open-energy-transition/pypsa-earth-status-kinetics/pull/14)
+
 * [Adjust a high-level project description PR #71](https://github.com/pypsa-meets-earth/pypsa-earth-status/pull/71)
 
 * [Make validation outputs configuration-specific to avoid stale results when switching validation settings PR #62](https://github.com/pypsa-meets-earth/pypsa-earth-status/pull/62)
