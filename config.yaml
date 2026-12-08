@@ -78,3 +78,21 @@ prefecture_generation_validation:
   meti_generation: "data/japan/electricity_generation/METI_Generation_2023.xlsx"  # calendar-year workbook compiled from METI fiscal-year files, sheet "<year>_Annual"
   prefecture_shapes: "data/japan/administrative_boundaries/japan_prefectures_2023.geojson"  # MLIT N03 2023, built with scripts/build_japan_prefecture_shapes.py
   settings: "config/japan_prefecture_generation.yaml"  # carrier mapping, categories, regions
+
+# Validation of solar thermal installed capacity and annual heat production
+# against IEA SHC Solar Heat Worldwide. Japan only: included in validate_all and
+# run automatically when "JP" is in network_validation.countries, skipped
+# otherwise. Standalone run:
+#   snakemake -j1 validate_solar_thermal
+solar_thermal_validation:
+  enable: true  # set to false to skip it for Japan networks
+  reference: "data/japan/heat/solar_heat_worldwide_2025_japan.csv"  # Solar Heat Worldwide 2025, water collectors, 2023
+
+# Validation of residential heat demand per prefecture against the Japan Energy
+# Database (JED, CC BY-NC 4.0, downloaded at runtime by retrieve_jed). Japan
+# only: included in validate_all and run automatically together with the
+# prefecture generation validation, whose bus map it uses. Standalone run:
+#   snakemake -j1 validate_heat_demand_prefecture
+heat_demand_validation:
+  enable: false  # explicitly enable for permitted non-commercial use
+  settings: "config/japan_heat_demand.yaml"  # JED file, end uses, efficiencies, model groups
