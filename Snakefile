@@ -37,6 +37,8 @@ validation_name = validation_config["name"]
 transmission_validation_config = config.get("transmission_validation", {})
 fuel_validation_config = config.get("fuel_validation", {})
 prefecture_generation_config = config.get("prefecture_generation_validation", {})
+solar_thermal_config = config.get("solar_thermal_validation", {})
+heat_demand_config = config.get("heat_demand_validation", {})
 
 transmission_osm_lines = transmission_validation_config.get(
     "osm_lines",
@@ -109,6 +111,35 @@ PREFECTURE_GENERATION_OUTPUTS = (
         f"{results_dir}/figures/region_generation_by_carrier.png",
     ]
     if PREFECTURE_GENERATION_ENABLED
+    else []
+)
+
+# Japan only: the solar thermal validation runs automatically when the validated
+# network includes Japan ("JP" in network_validation.countries).
+SOLAR_THERMAL_ENABLED = "JP" in countries and solar_thermal_config.get("enable", True)
+
+SOLAR_THERMAL_OUTPUTS = (
+    [
+        f"{results_dir}/tables/solar_thermal_comparison.csv",
+        f"{results_dir}/figures/solar_thermal_comparison.png",
+    ]
+    if SOLAR_THERMAL_ENABLED
+    else []
+)
+
+# Japan only: the residential heat demand validation uses the bus map of the
+# prefecture generation validation, so it runs when that validation runs.
+HEAT_DEMAND_ENABLED = PREFECTURE_GENERATION_ENABLED and heat_demand_config.get(
+    "enable", False
+)
+
+HEAT_DEMAND_OUTPUTS = (
+    [
+        f"{results_dir}/tables/heat_demand_reference_jed.csv",
+        f"{results_dir}/tables/heat_demand_prefecture_comparison.csv",
+        f"{results_dir}/figures/heat_demand_prefecture_comparison.png",
+    ]
+    if HEAT_DEMAND_ENABLED
     else []
 )
 
@@ -644,6 +675,38 @@ rule validate_co2_comparison:
         f"{results_dir}/figures/co2_emissions_comparison.png",
 
 
+rule build_network_heat_statistics:
+    input:
+        network=network_path,
+        script="scripts/build_network_heat_statistics.py",
+    output:
+        statistics=f"{results_dir}/tables/heat_statistics_by_carrier.csv",
+        demand=f"{results_dir}/tables/heat_demand_by_sector.csv",
+    shell:
+        """
+        python {input.script:q} --network {input.network:q} --output {output.statistics:q} --demand-output {output.demand:q}
+        """
+
+
+rule plot_heat_statistics:
+    input:
+        statistics=f"{results_dir}/tables/heat_statistics_by_carrier.csv",
+        script="scripts/plot_heat_statistics.py",
+    output:
+        figure=f"{results_dir}/figures/heat_statistics_by_carrier.png",
+    shell:
+        """
+        python {input.script:q} --input {input.statistics:q} --output {output.figure:q}
+        """
+
+
+rule validate_heat:
+    input:
+        f"{results_dir}/tables/heat_statistics_by_carrier.csv",
+        f"{results_dir}/tables/heat_demand_by_sector.csv",
+        f"{results_dir}/figures/heat_statistics_by_carrier.png",
+
+
 rule build_network_fuel_statistics:
     input:
         network=network_path,
@@ -790,6 +853,9 @@ rule validate_all:
         rules.validate_co2_comparison.input,
         fuel_validation=FUEL_VALIDATION_OUTPUTS,
         prefecture_generation=PREFECTURE_GENERATION_OUTPUTS,
+        heat=rules.validate_heat.input,
+        solar_thermal=SOLAR_THERMAL_OUTPUTS,
+        heat_demand=HEAT_DEMAND_OUTPUTS,
 
 
 rule create_example_DE:
@@ -899,3 +965,88 @@ if PREFECTURE_GENERATION_ENABLED:
     rule validate_prefecture_generation:
         input:
             PREFECTURE_GENERATION_OUTPUTS,
+
+
+rule retrieve_jed:
+    output:
+        "resources/jed/JapanEnergyDatabase.zip",
+    params:
+        url="https://zenodo.org/api/records/17746690/files/JapanEnergyDatabase.zip/content",
+        checksum="ffdc33ee69d6c37cf72870289f882762",
+    shell:
+        """
+        mkdir -p resources/jed
+        curl --fail --location --retry 3 --output {output:q} {params.url:q}
+        echo "{params.checksum}  {output}" | md5sum --check
+        """
+
+
+# Validation of solar thermal against IEA SHC Solar Heat Worldwide (Japan only,
+# see SOLAR_THERMAL_ENABLED). Included in validate_all; standalone:
+# snakemake -j1 validate_solar_thermal
+if SOLAR_THERMAL_ENABLED:
+
+    rule compare_solar_thermal:
+        input:
+            statistics=f"{results_dir}/tables/heat_statistics_by_carrier.csv",
+            reference=solar_thermal_config["reference"],
+            script="scripts/compare_solar_thermal.py",
+        output:
+            comparison=f"{results_dir}/tables/solar_thermal_comparison.csv",
+            figure=f"{results_dir}/figures/solar_thermal_comparison.png",
+        log:
+            f"{logs_dir}/compare_solar_thermal.log",
+        params:
+            model_year=years[0],
+        shell:
+            """
+            python {input.script:q} --statistics {input.statistics:q} --reference {input.reference:q} --country JP --model-year {params.model_year} --output {output.comparison:q} --plot {output.figure:q} 2>{log:q}
+            """
+
+    rule validate_solar_thermal:
+        input:
+            SOLAR_THERMAL_OUTPUTS,
+
+
+# Validation of residential heat demand per prefecture against the Japan Energy
+# Database (Japan only, see HEAT_DEMAND_ENABLED). Included in validate_all;
+# standalone: snakemake -j1 validate_heat_demand_prefecture
+if HEAT_DEMAND_ENABLED:
+
+    rule build_reference_heat_demand_jed:
+        input:
+            archive=rules.retrieve_jed.output[0],
+            shapes=prefecture_generation_config["prefecture_shapes"],
+            settings=heat_demand_config["settings"],
+            script="scripts/build_reference_heat_demand_jed.py",
+        output:
+            reference=f"{results_dir}/tables/heat_demand_reference_jed.csv",
+        log:
+            f"{logs_dir}/build_reference_heat_demand_jed.log",
+        shell:
+            """
+            python {input.script:q} --archive {input.archive:q} --shapes {input.shapes:q} --config {input.settings:q} --output {output.reference:q} 2>{log:q}
+            """
+
+    rule compare_heat_demand_prefecture:
+        input:
+            network=network_path,
+            bus_map=f"{results_dir}/tables/prefecture_generation_bus_map.csv",
+            reference=f"{results_dir}/tables/heat_demand_reference_jed.csv",
+            settings=heat_demand_config["settings"],
+            script="scripts/compare_heat_demand_prefecture.py",
+        output:
+            comparison=f"{results_dir}/tables/heat_demand_prefecture_comparison.csv",
+            figure=f"{results_dir}/figures/heat_demand_prefecture_comparison.png",
+        log:
+            f"{logs_dir}/compare_heat_demand_prefecture.log",
+        params:
+            model_year=years[0],
+        shell:
+            """
+            python {input.script:q} --network {input.network:q} --bus-map {input.bus_map:q} --reference {input.reference:q} --config {input.settings:q} --model-year {params.model_year} --output {output.comparison:q} --plot {output.figure:q} 2>{log:q}
+            """
+
+    rule validate_heat_demand_prefecture:
+        input:
+            HEAT_DEMAND_OUTPUTS,
