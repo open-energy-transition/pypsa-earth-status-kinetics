@@ -31,6 +31,7 @@ DEMAND_COLUMNS = [
     "heat_demand_mwh",
     "heat_production_mwh",
     "transfer_net_mwh",
+    "heat_consumption_mwh",
     "unmet_heat_mwh",
     "unmet_heat_share_pct",
     "balance_residual_mwh",
@@ -52,16 +53,64 @@ def is_heat_carrier(carrier):
     return any(keyword in str(carrier) for keyword in HEAT_BUS_KEYWORDS)
 
 
-def link_heat_category(n, links):
-    """
-    Classify links that feed heat buses as heat production or heat transfer.
+def heat_ports(n, weights):
+    """Identify heat ports and their nominal direction of energy supply."""
+    records = []
 
-    A link whose input (bus0) is itself a heat or thermal storage bus only moves
-    heat that was already produced (e.g. water tank chargers and dischargers),
-    so it is an internal heat transfer and not heat production.
-    """
-    from_heat_bus = n.links.loc[links, "bus0"].map(n.buses.carrier).map(is_heat_carrier)
-    return from_heat_bus.map({True: "transfer", False: "production"})
+    for port in sorted(col[3:] for col in n.links.columns if col.startswith("bus")):
+        buses = n.links[f"bus{port}"]
+        links = buses.index[buses.map(n.buses.carrier).map(is_heat_carrier)]
+
+        if links.empty:
+            continue
+
+        coefficient = (
+            pd.Series(-1.0, index=links)
+            if port == "0"
+            else heat_port_efficiency(n, links, port, weights)
+        )
+
+        records.append(
+            pd.DataFrame(
+                {
+                    "link": links,
+                    "port": port,
+                    "bus": buses.loc[links].values,
+                    "coefficient": coefficient.reindex(links).values,
+                }
+            )
+        )
+
+    if not records:
+        return pd.DataFrame(columns=["link", "port", "bus", "coefficient", "transfer"])
+
+    ports = pd.concat(records, ignore_index=True)
+
+    inputs = set(ports.loc[ports.coefficient < 0, "link"])
+    outputs = set(ports.loc[ports.coefficient > 0, "link"])
+
+    ports["transfer"] = ports.link.isin(inputs & outputs)
+
+    return ports
+
+
+def annual_port_flows(n, weights, ports):
+    """Return weighted heat injections and withdrawals at each port."""
+    ports = ports.copy()
+    ports["supply_mwh"] = 0.0
+    ports["withdrawal_mwh"] = 0.0
+
+    for port, group in ports.groupby("port"):
+        flows = -n.links_t[f"p{port}"][group.link.tolist()]
+
+        ports.loc[group.index, "supply_mwh"] = (
+            flows.clip(lower=0).mul(weights, axis=0).sum().reindex(group.link).values
+        )
+        ports.loc[group.index, "withdrawal_mwh"] = (
+            -flows.clip(upper=0).mul(weights, axis=0).sum().reindex(group.link).values
+        )
+
+    return ports
 
 
 def generator_dispatch(n, generators, weights):
@@ -94,53 +143,67 @@ def heat_port_efficiency(n, links, port, weights):
 
 
 def link_heat_statistics(n, weights):
-    """Annual heat output, input and capacity of links that feed heat buses."""
-    bus_carrier = n.buses.carrier
-    output_port = pd.Series(index=n.links.index, dtype=object)
+    """Calculate heat production, consumption and internal transfers."""
+    ports = annual_port_flows(n, weights, heat_ports(n, weights))
 
-    # The heat output port is the first output bus (bus1, bus2, ...) on a heat bus
-    for port in sorted(col[3:] for col in n.links.columns if col.startswith("bus")):
-        if port == "0":
-            continue
-        buses = n.links[f"bus{port}"]
-        on_heat_bus = buses.map(bus_carrier).map(is_heat_carrier)
-        output_port = output_port.where(output_port.notna() | ~on_heat_bus, port)
-
-    output_port = output_port.dropna()
-
-    if output_port.empty:
+    if ports.empty:
         return pd.DataFrame(columns=COLUMNS)
 
-    heat_output = pd.Series(
-        {
-            link: -(getattr(n.links_t, f"p{port}")[link] * weights).sum()
-            for link, port in output_port.items()
-        }
-    )
-    links = output_port.index
-    energy_input = n.links_t.p0[links].mul(weights, axis=0).sum()
+    records = []
 
-    # p_nom_opt is the input capacity at bus0; heat capacity = p_nom_opt x efficiency
-    efficiency = pd.concat(
-        [
-            heat_port_efficiency(n, group.index, port, weights)
-            for port, group in output_port.groupby(output_port)
-        ]
-    )
-    input_capacity = n.links.loc[links, "p_nom_opt"]
+    for link, group in ports.groupby("link"):
+        capacity = n.links.at[link, "p_nom_opt"]
+        carrier = n.links.at[link, "carrier"]
 
-    table = pd.DataFrame(
-        {
-            "carrier": n.links.loc[links, "carrier"],
-            "component": "Link",
-            "category": link_heat_category(n, links),
-            "input_capacity_mw": input_capacity,
-            "heat_capacity_mw": input_capacity * efficiency.reindex(links),
-            "heat_output_mwh": heat_output,
-            "input_mwh": energy_input,
-        }
-    )
-    return table
+        if group.transfer.any():
+            outputs = group[group.coefficient > 0]
+
+            records.append(
+                {
+                    "carrier": carrier,
+                    "component": "Link",
+                    "category": "transfer",
+                    "input_capacity_mw": capacity,
+                    "heat_capacity_mw": capacity * outputs.coefficient.sum(),
+                    "heat_output_mwh": group.supply_mwh.sum(),
+                    "input_mwh": group.withdrawal_mwh.sum(),
+                }
+            )
+            continue
+
+        output_coefficient = group.coefficient.clip(lower=0).sum()
+        input_coefficient = -group.coefficient.clip(upper=0).sum()
+
+        production = group.supply_mwh.sum()
+        consumption = group.withdrawal_mwh.sum()
+
+        if output_coefficient > 0 or production > 0:
+            records.append(
+                {
+                    "carrier": carrier,
+                    "component": "Link",
+                    "category": "production",
+                    "input_capacity_mw": capacity,
+                    "heat_capacity_mw": capacity * output_coefficient,
+                    "heat_output_mwh": production,
+                    "input_mwh": (n.links_t.p0[link] * weights).sum(),
+                }
+            )
+
+        if input_coefficient > 0 or consumption > 0:
+            records.append(
+                {
+                    "carrier": carrier,
+                    "component": "Link",
+                    "category": "consumption",
+                    "input_capacity_mw": float("nan"),
+                    "heat_capacity_mw": float("nan"),
+                    "heat_output_mwh": -consumption,
+                    "input_mwh": float("nan"),
+                }
+            )
+
+    return pd.DataFrame(records, columns=COLUMNS)
 
 
 def generator_heat_statistics(n, weights):
@@ -171,13 +234,17 @@ def build_statistics(n):
     """Return annual heating statistics aggregated by carrier."""
     weights = snapshot_weights(n)
 
-    assets = pd.concat(
-        [link_heat_statistics(n, weights), generator_heat_statistics(n, weights)]
-    )
+    tables = [
+        link_heat_statistics(n, weights),
+        generator_heat_statistics(n, weights),
+    ]
+    tables = [table for table in tables if not table.empty]
 
-    if assets.empty:
+    if not tables:
         logger.warning("No heating components found in the network.")
         return pd.DataFrame(columns=COLUMNS)
+
+    assets = pd.concat(tables)
 
     table = (
         assets.groupby(["carrier", "component", "category"], as_index=False)[
@@ -193,37 +260,26 @@ def build_statistics(n):
 
 
 def link_flows_into_heat_buses(n, weights, heat_buses):
-    """
-    Annual heat delivered by links into heat buses, per sector and category.
+    """Calculate heat production, consumption and net transfers by sector."""
+    ports = heat_ports(n, weights)
+    ports = ports[ports.bus.isin(heat_buses)]
+    ports = annual_port_flows(n, weights, ports)
 
-    Positive values are heat supplied to the heat bus, negative values are heat
-    taken from it (e.g. water tank chargers).
-    """
-    flows = []
-    for port in sorted(col[3:] for col in n.links.columns if col.startswith("bus")):
-        links = n.links.index[n.links[f"bus{port}"].isin(heat_buses)]
-        if links.empty:
-            continue
-        energy = -n.links_t[f"p{port}"][links].mul(weights, axis=0).sum()
-        flows.append(
-            pd.DataFrame(
-                {
-                    "sector": n.links.loc[links, f"bus{port}"].map(n.buses.carrier),
-                    "category": link_heat_category(n, links),
-                    "energy": energy,
-                }
-            )
-        )
+    if ports.empty:
+        return pd.DataFrame(columns=["production", "transfer", "consumption"])
 
-    if not flows:
-        return pd.DataFrame(columns=["production", "transfer"])
+    ports["sector"] = ports.bus.map(n.buses.carrier)
+
+    ports["production"] = ports.supply_mwh.where(~ports.transfer, 0.0)
+    ports["consumption"] = ports.withdrawal_mwh.where(~ports.transfer, 0.0)
+    ports["transfer_net"] = (ports.supply_mwh - ports.withdrawal_mwh).where(
+        ports.transfer, 0.0
+    )
 
     return (
-        pd.concat(flows)
-        .groupby(["sector", "category"])["energy"]
+        ports.groupby("sector")[["production", "transfer_net", "consumption"]]
         .sum()
-        .unstack("category")
-        .reindex(columns=["production", "transfer"])
+        .rename(columns={"transfer_net": "transfer"})
     )
 
 
@@ -232,9 +288,8 @@ def heat_demand_statistics(n, weights):
     Annual heat balance per heat sector.
 
     The sector is the carrier of the heat bus, e.g. "residential rural heat".
-    Heat demand is met by heat production, net internal heat transfers and unmet
-    heat demand (load shedding). The balance residual is close to zero when
-    every flow is counted once.
+    The heat balance accounts for production, net internal transfers,
+    technology heat consumption, final demand and load shedding.
     """
     heat_buses = n.buses.index[n.buses.carrier.str.endswith("heat")]
 
@@ -279,6 +334,7 @@ def heat_demand_statistics(n, weights):
                 generator_production, fill_value=0
             ),
             "transfer_net_mwh": link_flows["transfer"],
+            "heat_consumption_mwh": link_flows["consumption"],
             "unmet_heat_mwh": unmet,
         }
     )
@@ -292,6 +348,7 @@ def heat_demand_statistics(n, weights):
         table["heat_production_mwh"]
         + table["transfer_net_mwh"]
         + table["unmet_heat_mwh"]
+        - table["heat_consumption_mwh"]
         - table["heat_demand_mwh"]
     )
 

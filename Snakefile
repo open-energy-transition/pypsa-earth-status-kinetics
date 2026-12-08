@@ -130,7 +130,7 @@ SOLAR_THERMAL_OUTPUTS = (
 # Japan only: the residential heat demand validation uses the bus map of the
 # prefecture generation validation, so it runs when that validation runs.
 HEAT_DEMAND_ENABLED = PREFECTURE_GENERATION_ENABLED and heat_demand_config.get(
-    "enable", True
+    "enable", False
 )
 
 HEAT_DEMAND_OUTPUTS = (

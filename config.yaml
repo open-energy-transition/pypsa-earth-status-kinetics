@@ -94,5 +94,5 @@ solar_thermal_validation:
 # prefecture generation validation, whose bus map it uses. Standalone run:
 #   snakemake -j1 validate_heat_demand_prefecture
 heat_demand_validation:
-  enable: true  # set to false to skip it for Japan networks
+  enable: false  # explicitly enable for permitted non-commercial use
   settings: "config/japan_heat_demand.yaml"  # JED file, end uses, efficiencies, model groups
