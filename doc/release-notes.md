@@ -10,6 +10,8 @@ SPDX-License-Identifier: CC-BY-4.0
 
 ### New Features and Major Changes
 
+* [Separate model and reference years in network validation, including UNSD, EDGAR and METI, and select the latest available historical reference data PR #95](https://github.com/pypsa-meets-earth/pypsa-earth-status/pull/95)
+
 * [Add heating sector statistics, heat flow accounting and Japan-specific validation PR #11](https://github.com/open-energy-transition/pypsa-earth-status-kinetics/pull/11)
 
 * [Add METI-based electricity generation validation per prefecture for Japan, for electricity-only and sector-coupled networks PR #9](https://github.com/open-energy-transition/pypsa-earth-status-kinetics/pull/9)
