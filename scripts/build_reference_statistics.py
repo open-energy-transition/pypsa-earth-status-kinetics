@@ -64,7 +64,7 @@ def process_reference_statistics(inputs, outputs, config):
     if demand_source:
         df_demand = read_csv_nafix(inputs[demand_input_key])
         df_demand = filter_data_by_config(df_demand, "region", countries)
-        df_demand = select_reference_year(df_demand, year)
+        df_demand = select_reference_year(df_demand, year, f"demand ({demand_source})")
         record_reference_years(df_demand, "demand", demand_source)
         df_demand = df_demand[["region", "demand"]].set_index("region")
     else:
@@ -84,7 +84,9 @@ def process_reference_statistics(inputs, outputs, config):
 
     if not df_capacity.empty:
         df_capacity = filter_data_by_config(df_capacity, "region", countries)
-        df_capacity = select_reference_year(df_capacity, year)
+        df_capacity = select_reference_year(
+            df_capacity, year, f"installed capacity ({capacity_source})"
+        )
         record_reference_years(df_capacity, "installed_capacity", capacity_source)
         df_capacity = df_capacity.rename(columns={"Technology": "carrier"})
         df_capacity = df_capacity[["region", "carrier", "p_nom"]].set_index("region")
@@ -99,7 +101,9 @@ def process_reference_statistics(inputs, outputs, config):
     if generation_source:
         df_generation = read_csv_nafix(inputs[generation_input_key])
         df_generation = filter_data_by_config(df_generation, "region", countries)
-        df_generation = select_reference_year(df_generation, year)
+        df_generation = select_reference_year(
+            df_generation, year, f"electricity generation ({generation_source})"
+        )
         record_reference_years(
             df_generation, "electricity_generation", generation_source
         )

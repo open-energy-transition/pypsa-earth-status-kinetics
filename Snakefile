@@ -11,7 +11,7 @@ sys.path.append("./scripts")
 from os.path import normpath, exists, isdir
 from shutil import copyfile, move
 
-from helpers import create_country_list, get_validation_years
+from helpers import create_country_list, get_validation_years, get_edgar_reference_year
 from download_unsd_sdmx import country_to_unsd_area
 
 # Create a temporary backup of the validation results before Snakemake deletes it
@@ -599,7 +599,7 @@ rule build_reference_co2_edgar:
         reference=f"{results_dir}/tables/co2_emissions_reference.csv",
     params:
         countries=config["network_validation"]["countries"],
-        comparison_year=reference_year,
+        comparison_year=get_edgar_reference_year(config),
     shell:
         """
         python {input.script:q} --input {input.workbook:q} --network {input.network:q} --comparison-year {params.comparison_year} --countries {params.countries} --output {output.reference:q}
@@ -849,9 +849,11 @@ if PREFECTURE_GENERATION_ENABLED:
             reference=f"{results_dir}/tables/prefecture_generation_reference.csv",
         log:
             f"{logs_dir}/build_reference_generation_meti_prefecture.log",
+        params:
+            reference_year=reference_year,
         shell:
             """
-            python {input.script:q} --input {input.workbook:q} --config {input.settings:q} --output {output.reference:q} 2>{log:q}
+            python {input.script:q} --input {input.workbook:q} --config {input.settings:q} --year {params.reference_year} --output {output.reference:q} 2>{log:q}
             """
 
     rule build_network_prefecture_generation:

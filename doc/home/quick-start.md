@@ -98,5 +98,8 @@ independently for each country and dataset.
 The selected years are recorded in
 `results/<validation_name>/tables/reference_years.csv`.
 
+The reference year also applies to UNSD fuel consumption, EDGAR CO2
+emissions and METI prefecture generation validation.
+
 These options apply to individual network validation.
 The multi-network health status workflow continues to use `year`.

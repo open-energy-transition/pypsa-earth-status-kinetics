@@ -35,7 +35,19 @@ def get_validation_years(config):
     return int(model_year), int(reference_year)
 
 
-def select_reference_year(df, year):
+def get_edgar_reference_year(config):
+    """Resolve the EDGAR reference year with legacy configuration support."""
+    _, reference_year = get_validation_years(config)
+
+    if config["network_validation"].get("reference_year") is not None:
+        return reference_year
+
+    legacy_year = config.get("sector_emissions", {}).get("comparison_year")
+
+    return int(legacy_year) if legacy_year not in (None, 0) else reference_year
+
+
+def select_reference_year(df, year, dataset="reference data"):
     """Select the latest eligible observation year independently per region."""
     eligible = df.loc[df["Year"] <= year].copy()
 
@@ -45,7 +57,8 @@ def select_reference_year(df, year):
     for region, selected_year in selected.groupby("region")["Year"].first().items():
         if selected_year != year:
             logger.warning(
-                "%s: requested reference year %s, using %s",
+                "%s (%s): requested reference year %s, using %s",
+                dataset,
                 region,
                 year,
                 selected_year,

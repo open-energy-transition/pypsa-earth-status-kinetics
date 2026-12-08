@@ -84,21 +84,22 @@ def select_reference_year(
 
     if requested_year is None or requested_year == 0:
         selected = years[-1]
-    elif requested_year > years[-1]:
-        selected = years[-1]
-        logger.warning(
-            "Requested year %s exceeds EDGAR coverage. "
-            "Using latest available year %s.",
-            requested_year,
-            selected,
-        )
-    elif requested_year not in years:
-        raise ValueError(
-            f"Requested reference year {requested_year} is unavailable. "
-            f"Available years: {years[0]}-{years[-1]}."
-        )
     else:
-        selected = requested_year
+        eligible_years = [year for year in years if year <= requested_year]
+
+        if not eligible_years:
+            raise ValueError(
+                f"No EDGAR reference year available at or before {requested_year}."
+            )
+
+        selected = max(eligible_years)
+
+        if selected != requested_year:
+            logger.warning(
+                "EDGAR: requested reference year %s, using %s",
+                requested_year,
+                selected,
+            )
 
     logger.info(
         "CO2 reference year: %s (network horizon: %s, configured: %s)",

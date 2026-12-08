@@ -72,7 +72,7 @@ fuel_validation:
 # Validation of annual electricity generation per prefecture against METI
 # Electric Power Survey Statistics. Japan only: included in validate_all and run
 # automatically when "JP" is in network_validation.countries, skipped otherwise.
-# The latest available METI reference year is selected automatically.
+# The latest METI reference year not exceeding reference_year is selected.
 # Standalone run:
 #   snakemake -j1 validate_prefecture_generation
 prefecture_generation_validation:
