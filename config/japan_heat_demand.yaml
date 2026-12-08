@@ -1,0 +1,35 @@
+# SPDX-FileCopyrightText: PyPSA-Earth and PyPSA-Eur Authors
+# SPDX-License-Identifier: CC0-1.0
+
+# Settings for the Japan residential heat demand validation (PyPSA vs Japan
+# Energy Database). Used by:
+#   scripts/build_reference_heat_demand_jed.py
+#   scripts/compare_heat_demand_prefecture.py
+
+# Japan Energy Database file inside the downloaded archive (latest year: 2019)
+jed_file: "JapanEnergyDatabase/JapanEnergyDatabase_2019_v1.csv"
+jed_year: 2019
+
+# End uses compared with the model heat demand: space heating (res_heat) and
+# water heating (res_boiler). Space cooling and other uses are excluded.
+end_uses: [res_heat, res_boiler]
+
+# Residential final energy column -> conversion efficiency from final energy to
+# useful heat. These are simplified assumptions applied to space heating and
+# water heating alike; adjust them when better data are available.
+efficiencies:
+  ele_res: 1.0  # electricity; heat pumps (COP > 1) are not separated from resistive heating
+  oil_res: 0.85  # kerosene heaters and boilers
+  lng_res: 0.85  # city gas boilers and water heaters
+  lpg_res: 0.85  # LPG and city gas boilers and water heaters
+  coal_res: 0.75  # coal stoves
+  heat_res: 1.0  # district heat delivered to buildings
+  renew_res: 1.0  # solar thermal and other renewable heat
+
+# Model heat load carrier -> group in the comparison
+model_groups:
+  residential rural heat: residential
+  residential urban decentral heat: residential
+  services rural heat: services
+  services urban decentral heat: services
+  urban central heat: urban_central  # district heating, residential and services together
