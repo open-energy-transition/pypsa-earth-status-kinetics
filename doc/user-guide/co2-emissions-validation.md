@@ -34,6 +34,14 @@ A modeled sector with eligible emitting assets and zero annual emissions can app
 
 Missing or incomplete sector classification is reported with warnings and coverage diagnostics. If no sectors can be compared, the comparison is marked `unavailable` rather than reporting an invented zero comparison. Invalid data or contradictory sector mappings remain errors.
 
+### Direct CO2 accounting
+
+Direct atmospheric emissions are integrated from solved Link port dispatch (including port zero), and the signed dispatch of Loads and Generators connected to `co2 atmosphere`. Atmospheric withdrawals are negative emissions. All atmospheric flows use Store snapshot weights, consistent with the atmospheric stock balance. The atmospheric bookkeeping Store itself is not counted again as an emitting component. Captured or stored CO2 is not an atmospheric emission until released.
+
+Generators outside the atmospheric bus use their carrier CO2 factor and snapshot-dependent efficiency, weighted by generator snapshot weights. Component country metadata takes precedence; otherwise, the country is inferred only when the connected non-atmospheric buses identify a unique country, or when the network represents a single country. Ambiguous assets remain unassigned.
+
+Missing or nonfinite solved flows are treated as errors, not reconstructed from static efficiencies or assumed to be zero. These statistics cover the represented direct flows and generator fuel emissions, rather than a complete inventory of all possible greenhouse gas sources. Integrated quantities correspond to the represented duration; annual values require annual snapshot weights.
+
 ## Output files
 
 Files are written under `results/<validation_name>/`.
