@@ -10,7 +10,7 @@ SPDX-License-Identifier: CC-BY-4.0
 
 ### New Features and Major Changes
 
-* Calculate direct CO2 emissions from solved atmospheric flows and dynamic generator efficiencies, with consistent snapshot weighting.
+* Calculate direct CO2 emissions from solved atmospheric flows and dynamic generator efficiencies, with consistent snapshot weighting [PR #18](https://github.com/open-energy-transition/pypsa-earth-status-kinetics/pull/18)
 
 * [Add heating sector statistics, heat flow accounting and Japan-specific validation PR #11](https://github.com/open-energy-transition/pypsa-earth-status-kinetics/pull/11)
 
