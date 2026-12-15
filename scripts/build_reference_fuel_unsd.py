@@ -34,6 +34,11 @@ ENERGY_SECTORS = {
     "services": ["services"],
     "agriculture": ["agriculture"],
     "transport": ["road", "rail"],
+    "aviation": ["consumption by domestic aviation", "international aviation bunkers"],
+    "navigation": [
+        "consumption by domestic navigation",
+        "international marine bunkers",
+    ],
 }
 COAL_SHIFT_SECTORS = {"residential", "services"}
 INDUSTRY_OTHER_COLUMN = "other"
@@ -158,6 +163,11 @@ def to_twh(df, conversion):
     df = df.copy()
     quantity = pd.to_numeric(df["Quantity"], errors="coerce")
     factor = df["Commodity"].map(conversion)
+    if "CONVERSION_FACTOR" in df:
+        # UNSD supplies calorific values in TJ per thousand tonnes or m3.
+        reported = pd.to_numeric(df["CONVERSION_FACTOR"], errors="coerce")
+        reported = reported.where(reported.gt(0) & reported.lt(float("inf")))
+        factor = (reported / 3600).combine_first(factor)
 
     twh = pd.Series(float("nan"), index=df.index)
     mass_or_volume = df["Unit"].isin(

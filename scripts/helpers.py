@@ -20,6 +20,53 @@ NA_VALUES = ["NULL", "", "N/A", "NAN", "NaN", "nan", "Nan", "n/a", "null"]
 REGIONS_CONFIG = "regions_definition_config.yaml"
 
 
+def get_validation_years(config):
+    """Return model and reference years with backward-compatible defaults."""
+    validation = config["network_validation"]
+
+    model_year = validation.get("model_year")
+    if model_year is None:
+        model_year = validation["year"][0]
+
+    reference_year = validation.get("reference_year")
+    if reference_year is None:
+        reference_year = model_year
+
+    return int(model_year), int(reference_year)
+
+
+def get_edgar_reference_year(config):
+    """Resolve the EDGAR reference year with legacy configuration support."""
+    _, reference_year = get_validation_years(config)
+
+    if config["network_validation"].get("reference_year") is not None:
+        return reference_year
+
+    legacy_year = config.get("sector_emissions", {}).get("comparison_year")
+
+    return int(legacy_year) if legacy_year not in (None, 0) else reference_year
+
+
+def select_reference_year(df, year, dataset="reference data"):
+    """Select the latest eligible observation year independently per region."""
+    eligible = df.loc[df["Year"] <= year].copy()
+
+    latest = eligible.groupby("region")["Year"].transform("max")
+    selected = eligible.loc[eligible["Year"].eq(latest)]
+
+    for region, selected_year in selected.groupby("region")["Year"].first().items():
+        if selected_year != year:
+            logger.warning(
+                "%s (%s): requested reference year %s, using %s",
+                dataset,
+                region,
+                year,
+                selected_year,
+            )
+
+    return selected
+
+
 IRENA_TECHNOLOGY_MAPPING = {
     "Solar photovoltaic": "solar",
     "Solar thermal energy": "solar",

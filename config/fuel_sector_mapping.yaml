@@ -8,8 +8,8 @@ sectors:
   industry: [industry]
   transport: [transport]
   agriculture: [agriculture]
-  aviation: []     # no UNSD reference is built for aviation
-  navigation: []   # no UNSD reference is built for navigation
+  aviation: [aviation]
+  navigation: [navigation]
 
 # Fallback used only when a component has no usable 'sector' metadata.
 # Carriers not listed here stay 'unclassified'.
