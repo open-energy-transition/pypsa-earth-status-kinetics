@@ -997,7 +997,7 @@ if SOLAR_THERMAL_ENABLED:
         log:
             f"{logs_dir}/compare_solar_thermal.log",
         params:
-            model_year=years[0],
+            model_year=model_year,
         shell:
             """
             python {input.script:q} --statistics {input.statistics:q} --reference {input.reference:q} --country JP --model-year {params.model_year} --output {output.comparison:q} --plot {output.figure:q} 2>{log:q}
@@ -1041,7 +1041,7 @@ if HEAT_DEMAND_ENABLED:
         log:
             f"{logs_dir}/compare_heat_demand_prefecture.log",
         params:
-            model_year=years[0],
+            model_year=model_year,
         shell:
             """
             python {input.script:q} --network {input.network:q} --bus-map {input.bus_map:q} --reference {input.reference:q} --config {input.settings:q} --model-year {params.model_year} --output {output.comparison:q} --plot {output.figure:q} 2>{log:q}

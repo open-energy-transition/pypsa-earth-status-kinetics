@@ -100,6 +100,7 @@ The selected years are recorded in
 
 The reference year also applies to UNSD fuel consumption, EDGAR CO2
 emissions and METI prefecture generation validation.
+For METI, if no reference year at or before the requested year is available, the earliest available year is used with a warning.
 
 These options apply to individual network validation.
 The multi-network health status workflow continues to use `year`.
