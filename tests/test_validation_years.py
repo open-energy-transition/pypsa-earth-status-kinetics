@@ -130,8 +130,10 @@ def test_meti_reference_year(meti_workbook, requested, expected):
     assert result.reference_year.unique().tolist() == [expected]
 
 
-def test_meti_no_eligible_year(meti_workbook):
+def test_meti_no_eligible_year(meti_workbook, caplog):
     path, settings = meti_workbook
 
-    with pytest.raises(ValueError, match="No METI reference year"):
-        build_reference_meti(path, settings, 2020)
+    result = build_reference_meti(path, settings, 2020)
+
+    assert result.reference_year.unique().tolist() == [2021]
+    assert "METI: requested reference year 2020, using 2021" in caplog.text
