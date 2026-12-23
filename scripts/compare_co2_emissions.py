@@ -274,9 +274,6 @@ def detect_network_type(network, model):
         "gas for industry",
         "agriculture electricity",
         "agriculture oil",
-        "agriculture gas",
-        "agriculture coal",
-        "agriculture biomass",
         "agriculture waste",
     }
 

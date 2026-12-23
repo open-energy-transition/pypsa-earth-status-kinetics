@@ -10,7 +10,7 @@ SPDX-License-Identifier: CC-BY-4.0
 
 ### New Features and Major Changes
 
-* [Align agricultural energy emissions with EDGAR classification PR #17](https://github.com/open-energy-transition/pypsa-earth-status-kinetics/pull/17)
+* [Align agricultural energy emissions with EDGAR classification by replacing the buildings and agriculture comparison rows with buildings_and_agriculture PR #17](https://github.com/open-energy-transition/pypsa-earth-status-kinetics/pull/17)
 
 * [Add heating sector statistics, heat flow accounting and Japan-specific validation PR #11](https://github.com/open-energy-transition/pypsa-earth-status-kinetics/pull/11)
 
