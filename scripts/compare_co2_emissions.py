@@ -87,6 +87,7 @@ def compare_emissions(model, reference, mappings, return_matched_assets=False):
             continue
 
         mask = model["sector"].isin(mapping["model_sectors"])
+        mask &= model["region"].fillna("").astype(str).str.strip().ne("")
         if "components" in mapping:
             mask &= model["component"].isin(mapping["components"])
         if "include_carriers" in mapping:
@@ -171,6 +172,7 @@ def build_comparison_summary(model, comparison, matched_assets):
         raise ValueError(f"Missing summary columns: {sorted(missing)}")
 
     data = model.reset_index(drop=True).copy()
+    data["region"] = data["region"].fillna("").astype(str).str.strip()
     data["emitted"] = data["network_emissions"].clip(lower=0)
     classified = data["sector"].fillna("").astype(str).str.strip().ne("")
     data["classified_emissions"] = data["emitted"].where(classified, 0)
