@@ -26,10 +26,10 @@ fuel_validation:
 | `unsd_cache_dir` | Folder where the downloaded UNSD SDMX structure (`structure.xml`) and country observations (`<UN M49 code>.csv`) are cached. |
 | `refresh_sdmx` | Download the UNSD files again even if a valid cached copy exists. |
 | `shift_coal_to_elec` | Count residential and services coal as electricity. Must match `sector.coal.shift_to_elec` of the PyPSA-Earth run that produced the network; the PyPSA-Earth default is `true`. |
-| `stale_observation_warning_years` | Log a warning for every UNSD commodity whose latest observation is older than this many years, relative to the model year. The observation is still used. |
+| `stale_observation_warning_years` | Log a warning for every UNSD commodity whose latest observation is older than this many years, relative to the requested reference year. The observation is still used. |
 | `include_other_industries` | Include the unspecified ("other") industries in the industry reference. Keep `true` unless the network was built without them. |
 
-If the UNSD files cannot be downloaded, the download rule fails and the workflow stops. If the cached files exist but contain no observation up to the model year, a warning is logged, the reference table is empty and every comparison is reported as `unavailable`.
+If the UNSD files cannot be downloaded, the download rule fails and the workflow stops. If the cached files exist but contain no observation up to the requested reference year, a warning is logged, the reference table is empty and every comparison is reported as `unavailable`.
 
 ## Run the workflow
 
@@ -45,7 +45,7 @@ For an isolated fuel validation, without running the other reference-data workfl
 snakemake -j 1 validate_fuel_consumption
 ```
 
-The workflow uses the network, year and countries configured in `network_validation`. The mapping between model components and UNSD sectors and fuels is maintained in `config/fuel_sector_mapping.yaml`.
+The workflow uses the network, `model_year`, `reference_year` and countries configured in `network_validation`. The reference year defaults to the model year, and the legacy `year` setting remains supported. The mapping between model components and UNSD sectors and fuels is maintained in `config/fuel_sector_mapping.yaml`.
 
 ## How consumption is calculated
 
@@ -69,7 +69,7 @@ The sector is taken from the `sector` metadata of each component. When that is m
 
 **Reference.** UNSD quantities are converted to TWh with the conversion factors in `config/unsd/fuel_mapping.yaml` (taken from PyPSA-Earth) and grouped into gas, oil, biomass, waste, coal, heat and electricity. Industrial and municipal waste are classified separately from biomass, while vegetal and animal waste remain in the biomass category. The sectors are residential, services, agriculture, transport (road and rail) and industry. UNSD reports both aggregates and their breakdowns (for example total manufacturing and its subsectors, or a fuel group and its products); the official SDMX hierarchy is used so that an aggregate and its own breakdown are never counted together. The values are the historical statistics, before any scenario-dependent growth, efficiency or electrification assumption.
 
-**Reference year.** For each commodity, the latest observation not later than the model year is used. UNSD reports the commodities of one fuel up to different years, so a fuel total can combine neighbouring years; `reference_year` gives the most recent one. An old last observation may only reflect missing or delayed reporting, so it is never discarded: when it is older than `stale_observation_warning_years`, a warning names the commodity, its year and its value, and it is still included in the totals.
+**Reference year.** For each commodity, the latest observation not later than the requested reference year is used. UNSD reports the commodities of one fuel up to different years, so a fuel total can combine neighbouring years; `reference_year` gives the most recent one. An old last observation may only reflect missing or delayed reporting, so it is never discarded: when it is older than `stale_observation_warning_years`, a warning names the commodity, its year and its value, and it is still included in the totals.
 
 ## Output files
 

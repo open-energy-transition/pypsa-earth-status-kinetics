@@ -10,6 +10,8 @@ SPDX-License-Identifier: CC-BY-4.0
 
 ### New Features and Major Changes
 
+* [Separate model and reference years in network validation, including UNSD, EDGAR and METI, and select the latest available historical reference data PR #95](https://github.com/pypsa-meets-earth/pypsa-earth-status/pull/95) ([KINETICS PR #15](https://github.com/open-energy-transition/pypsa-earth-status-kinetics/pull/15))
+
 * [Align agricultural energy emissions with EDGAR classification by replacing the buildings and agriculture comparison rows with buildings_and_agriculture PR #17](https://github.com/open-energy-transition/pypsa-earth-status-kinetics/pull/17)
 
 * [Add heating sector statistics, heat flow accounting and Japan-specific validation PR #11](https://github.com/open-energy-transition/pypsa-earth-status-kinetics/pull/11)

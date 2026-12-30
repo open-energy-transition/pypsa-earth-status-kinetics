@@ -15,7 +15,8 @@ The validation runs only for Japan. It is enabled by default and included in `va
 ```yaml
 network_validation:
   network_path: "path/to/network.nc"
-  year: [2023]
+  model_year: 2023
+  reference_year: 2023
   countries: ['JP']
 
 prefecture_generation_validation:
@@ -37,7 +38,7 @@ or on its own:
 snakemake -j 1 validate_prefecture_generation
 ```
 
-The latest available METI annual sheet (`<year>_Annual`) is selected automatically, independently of `network_validation.year`. Both years are reported in the comparison tables and figure titles. Future planning horizons are compared against the latest available historical reference. The carrier mapping, the compared categories and the regions are maintained in `config/japan_prefecture_generation.yaml`.
+The latest available METI annual sheet (`<year>_Annual`) at or before `network_validation.reference_year` is selected automatically. If no such sheet exists, the earliest available year is used with a warning. The model year and the actual reference year are reported in the comparison tables and figure titles. The carrier mapping, the compared categories and the regions are maintained in `config/japan_prefecture_generation.yaml`.
 
 ## Reference data
 

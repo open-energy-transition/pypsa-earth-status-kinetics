@@ -44,7 +44,9 @@ def build_reference_meti(workbook, settings, year=None):
     settings : dict
         Content of ``config/japan_prefecture_generation.yaml``.
     year : int or None
-        Reference year. If None, use the latest available annual sheet.
+        Requested reference year. Use the latest available year at or before it,
+        or the earliest available year if none precedes it.
+        If None, use the latest annual sheet.
 
     Returns
     -------
@@ -61,14 +63,21 @@ def build_reference_meti(workbook, settings, year=None):
         if not available_years:
             raise ValueError(f"No annual METI reference sheets found in {workbook}")
 
+        requested_year = year
+
         if year is None:
             year = max(available_years)
+        else:
+            eligible_years = [y for y in available_years if y <= year]
 
-        if year not in available_years:
-            raise ValueError(
-                f"METI reference year {year} is unavailable. "
-                f"Available years: {sorted(available_years)}"
-            )
+            year = max(eligible_years) if eligible_years else min(available_years)
+
+            if year != requested_year:
+                logger.warning(
+                    "METI: requested reference year %s, using %s",
+                    requested_year,
+                    year,
+                )
 
         sheet = f"{year}_Annual"
         meti = pd.read_excel(excel, sheet_name=sheet)
