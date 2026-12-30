@@ -464,7 +464,7 @@ def warn_stale_observations(rows, model_year, warning_years):
     for _, row in stale.sort_values(["country", "sector", "Year"]).iterrows():
         logger.warning(
             "UNSD %s / %s / %s: latest observation is %s, %s years before the "
-            "model year %s (%.3f TWh). It is kept in the reference.",
+            "requested reference year %s (%.3f TWh). It is kept in the reference.",
             row["country"],
             row["sector"],
             row["Commodity - Transaction"],
@@ -590,7 +590,7 @@ def build_reference(args, countries):
             ]
         )
 
-    return aggregate(
+    table = aggregate(
         rows,
         fuel_mapping(mapping),
         args.year,
@@ -599,6 +599,11 @@ def build_reference(args, countries):
         transaction_parents=parents,
         commodity_parents=read_commodity_parents(directory / "structure.xml"),
     )
+    model_year = getattr(args, "model_year", None)
+    if model_year is not None:
+        table["model_year"] = model_year
+
+    return table
 
 
 def main():
@@ -617,6 +622,7 @@ def main():
         default="config/unsd/fuel_mapping.yaml",
     )
     parser.add_argument("--year", type=int, required=True)
+    parser.add_argument("--model-year", type=int, default=None)
     parser.add_argument("--countries", nargs="+", required=True)
     parser.add_argument("--shift-coal-to-elec", action="store_true")
     parser.add_argument("--include-other-industries", action="store_true")

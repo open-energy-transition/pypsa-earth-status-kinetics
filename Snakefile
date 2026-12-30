@@ -291,6 +291,7 @@ rule build_reference_statistics:
     params:
         datasets=config["datasets"],
         year=[reference_year],
+        model_year=model_year,
         countries=countries,
     script:
         "scripts/build_reference_statistics.py"
@@ -822,6 +823,7 @@ rule build_reference_fuel_unsd:
         unsd_path=unsd_cache_dir,
         countries=countries,
         year=reference_year,
+        model_year=model_year,
         stale_warning_years=fuel_validation_config.get(
             "stale_observation_warning_years", 5
         ),
@@ -837,7 +839,7 @@ rule build_reference_fuel_unsd:
         ),
     shell:
         """
-        python {input.script:q} --unsd-path {params.unsd_path:q} --transactions-path {input.transactions:q} --fuel-mapping-path {input.mapping:q} --year {params.year} --countries {params.countries:q} {params.shift_coal} {params.other_industries} --stale-warning-years {params.stale_warning_years} --output {output.reference:q}
+        python {input.script:q} --unsd-path {params.unsd_path:q} --transactions-path {input.transactions:q} --fuel-mapping-path {input.mapping:q} --year {params.year} --model-year {params.model_year} --countries {params.countries:q} {params.shift_coal} {params.other_industries} --stale-warning-years {params.stale_warning_years} --output {output.reference:q}
         """
 
 
@@ -892,7 +894,7 @@ rule build_health_status:
         "logs/build_health_status.log",
     params:
         networks=config["network_validation"].get("networks", {}),
-        year=config["network_validation"]["year"],
+        year=config["network_validation"].get("year", [model_year]),
         datasets=config.get("datasets", {}),
         fallback_pypsa_earth_version=config["network_validation"].get(
             "fallback_pypsa_earth_version", ""

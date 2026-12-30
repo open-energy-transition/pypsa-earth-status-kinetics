@@ -66,7 +66,7 @@ fuel_validation:
   unsd_cache_dir: "data/unsd_sdmx"
   refresh_sdmx: false
   shift_coal_to_elec: true  # must match sector.coal.shift_to_elec of the PyPSA-Earth run (upstream default: true)
-  stale_observation_warning_years: 5  # warn when a UNSD commodity's latest observation is older than this, relative to the model year
+  stale_observation_warning_years: 5  # warn when a UNSD commodity's latest observation is older than this, relative to the requested reference year
   include_other_industries: true  # PyPSA-Earth keeps the unspecified ('other') industries in the model even with other_industries: false
 
 # Validation of annual electricity generation per prefecture against METI

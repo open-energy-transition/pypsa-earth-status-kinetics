@@ -47,12 +47,22 @@ def get_edgar_reference_year(config):
     return int(legacy_year) if legacy_year not in (None, 0) else reference_year
 
 
-def select_reference_year(df, year, dataset="reference data"):
+def select_reference_year(df, year, dataset="reference data", countries=None):
     """Select the latest eligible observation year independently per region."""
     eligible = df.loc[df["Year"] <= year].copy()
 
     latest = eligible.groupby("region")["Year"].transform("max")
     selected = eligible.loc[eligible["Year"].eq(latest)]
+
+    regions = df["region"].unique() if countries is None else countries
+    missing_regions = pd.Index(regions).difference(selected["region"])
+    for region in missing_regions:
+        logger.warning(
+            "%s (%s): no observations at or before requested reference year %s",
+            dataset,
+            region,
+            year,
+        )
 
     for region, selected_year in selected.groupby("region")["Year"].first().items():
         if selected_year != year:
